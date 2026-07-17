@@ -24,6 +24,8 @@ Precedence within requirements: the FR-165 role matrix is authoritative over any
 - Commit messages and PR descriptions must **cite the requirement IDs** they satisfy (e.g., `FR-110`, `NFR-225 #2`) and the task ID in the PR title: `P4-04: Asset CRUD API (FR-100–111)`.
 - Definition of Done (from `docs/tasks.md` §1): reviewed PR, green required checks, tests for new logic, OpenAPI updated for API changes, schema changes as Prisma migrations, no new HIGH/CRITICAL scanner findings, task acceptance criteria verified by the **reviewer, not the author**.
 - **Update `docs/testplan.md` in the same PR** that lands a covering test or evidence: fill the row's `Test / evidence reference` and `Status`. A PR claiming to satisfy a requirement without updating its matrix row is incomplete.
+- **FinOps ledger (mandatory):** on completing any task, fill its row in `docs/finops-ledger.md` — agent wall-clock, model(s), estimated tokens, AWS cost delta, status + date — in the same commit that completes the task. At each phase end, reconcile token costs against the Cursor usage dashboard (human provides actuals) and pull AWS actuals from Cost Explorer by the project tag. See the ledger's Update protocol.
+- **Phase 4 trigger:** when starting the first Phase 4 task, surface the "Scheduled re-evaluations" section of `docs/finops-ledger.md` to the stakeholder (Graphify token-cost re-evaluation).
 
 ## 3. Repository Layout
 

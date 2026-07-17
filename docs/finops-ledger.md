@@ -1,0 +1,171 @@
+# FinOps Ledger — Development Cost Tracking
+
+**Purpose:** running record of what each task actually cost to deliver, compared against its human-equivalent baseline. One row per task ID from `docs/tasks.md` (v1.4). This file is **not** a baselined document — it is a living operational ledger, updated continuously.
+
+## Method
+
+| Column | How it is measured |
+|---|---|
+| Est. days | Copied from `docs/tasks.md` (authoritative; do not edit here) |
+| Human-equiv cost | Est. days × 8 h × **$200/hr** = Est. days × $1,600 (stakeholder-set rate for dev/DevOps equivalent) |
+| Agent wall-clock | Actual elapsed working time the agent spent on the task (start of work → task accepted), recorded by the agent |
+| Model(s) | Model(s) used for the task (e.g., Sonnet, Fable) |
+| Est. tokens | Agent's estimate of total tokens consumed on the task (input + output, all sessions) |
+| Token cost | **Authoritative source: the Cursor usage dashboard / Anthropic console.** The agent records an estimate at task completion; reconcile against the dashboard at each phase end and correct the row |
+| AWS cost delta | Incremental AWS spend attributable to the task, pulled from Cost Explorer filtered by the project cost-allocation tag (Phase 1 onward). `—` for tasks that create no AWS resources |
+| Status | Planned → In progress → Done (+ date) |
+
+## Update protocol (agents: this is mandatory)
+
+1. **At task completion**, fill the task's row (wall-clock, models, token estimate, AWS delta if any, status + date) in the same commit that completes the task.
+2. **At each phase end**, reconcile Token cost against the Cursor usage dashboard (human provides actuals), pull AWS actuals via `aws ce get-cost-and-usage` filtered by the project tag, and update the phase subtotal and running-totals section below.
+3. Never retro-edit `Est. days` / `Human-equiv cost` — variances go in Notes.
+
+**One-time prerequisite (human, before Phase 1 apply):** activate the project cost-allocation tag (`Project = asset-mgr`, per IAC-402 `default_tags`) in the AWS Billing console → Cost allocation tags, so Cost Explorer can filter by it. Tags take ~24 h to appear after activation.
+
+## Running totals
+
+| Metric | Baseline (all 77 tasks) | Actual to date |
+|---|---|---|
+| Engineer-days | 126.5 | — |
+| Human-equivalent cost | **$202,400** | — |
+| Agent token cost | — | $0.00 (pre-development) |
+| AWS spend | — | $0.00 (no resources yet) |
+
+## Scheduled re-evaluations
+
+- **Phase 4 start — Graphify.** Re-evaluate installing Graphify (open-source knowledge-graph codebase index, `pip install graphifyy`) to cut agent token costs once the repo exceeds ~500 files: verify its Claude Code `PreToolUse` hook is fixed and compatible with the `.agents/` guardrail chain, add `graphify-out/` to ignore files, and trial it on structural queries. Skip if the repo is still small or churning heavily. *(Stakeholder request, 2026-07-17.)*
+
+## Per-task ledger
+
+### Phase 0 — Repository and Tooling Foundations
+
+| Task | Description | Est. days | Human-equiv cost | Agent wall-clock | Model(s) | Est. tokens | Token cost | AWS cost delta | Status | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| P0-01 | Create repositories and branch protection | 0.5 | $800 | | | | | | Planned | |
+| P0-02 | Scaffold backend | 1 | $1,600 | | | | | | Planned | |
+| P0-03 | Scaffold frontend | 1 | $1,600 | | | | | | Planned | |
+| P0-04 | Dockerfile and local compose | 1 | $1,600 | | | | | | Planned | |
+| P0-05 | Lint/format/test baseline | 0.5 | $800 | | | | | | Planned | |
+| P0-06 | CI pipeline v1 (app-ci.yml) | 1.5 | $2,400 | | | | | | Planned | |
+| P0-07 | Error format, logging, request tracing | 2 | $3,200 | | | | | | Planned | |
+| P0-08 | Frontend error boundaries + client-error reporting | 1 | $1,600 | | | | | | Planned | |
+
+### Phase 1 — Infrastructure Foundation (Terraform)
+
+| Task | Description | Est. days | Human-equiv cost | Agent wall-clock | Model(s) | Est. tokens | Token cost | AWS cost delta | Status | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| P1-01 | Terraform bootstrap | 0.5 | $800 | | | | | | Planned | |
+| P1-02 | Network module | 2 | $3,200 | | | | | | Planned | |
+| P1-03 | Security groups | 0.5 | $800 | | | | | | Planned | |
+| P1-04 | ACM + Route 53 + ALB module | 1.5 | $2,400 | | | | | | Planned | |
+| P1-05 | RDS module | 1 | $1,600 | | | | | | Planned | |
+| P1-06 | Secrets module | 0.5 | $800 | | | | | | Planned | |
+| P1-07 | ECS module | 2 | $3,200 | | | | | | Planned | |
+| P1-08 | S3 attachments bucket module | 0.5 | $800 | | | | | | Planned | |
+| P1-09 | GitHub OIDC IAM module | 1 | $1,600 | | | | | | Planned | |
+| P1-10 | Observability module | 1.5 | $2,400 | | | | | | Planned | |
+| P1-11 | Env composition: dev and prod | 1 | $1,600 | | | | | | Planned | |
+
+### Phase 2 — Deploy Pipeline and Walking Skeleton
+
+| Task | Description | Est. days | Human-equiv cost | Agent wall-clock | Model(s) | Est. tokens | Token cost | AWS cost delta | Status | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| P2-01 | ECR + publish job | 1 | $1,600 | | | | | | Planned | |
+| P2-02 | Infra pipeline (infra-cd.yml) | 3 | $4,800 | | | | | | Planned | |
+| P2-03 | Migration-at-boot entrypoint | 1 | $1,600 | | | | | | Planned | |
+| P2-04 | Runtime config loader | 1 | $1,600 | | | | | | Planned | |
+| P2-05 | End-to-end skeleton verification | 0.5 | $800 | | | | | | Planned | |
+
+### Phase 3 — Authentication, Sessions, RBAC
+
+| Task | Description | Est. days | Human-equiv cost | Agent wall-clock | Model(s) | Est. tokens | Token cost | AWS cost delta | Status | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| P3-01 | Session infrastructure | 1 | $1,600 | | | | | | Planned | |
+| P3-02 | Google OIDC login | 2.5 | $4,000 | | | | | | Planned | |
+| P3-03 | Microsoft OIDC login | 1 | $1,600 | | | | | | Planned | |
+| P3-04 | Idle and absolute timeout | 1 | $1,600 | | | | | | Planned | |
+| P3-05 | Client session UX | 1 | $1,600 | | | | | | Planned | |
+| P3-06 | CSRF protection | 0.5 | $800 | | | | | | Planned | |
+| P3-07 | RBAC guards | 1 | $1,600 | | | | | | Planned | |
+| P3-08 | Audit interceptor | 1.5 | $2,400 | | | | | | Planned | |
+| P3-09 | `/me` + preferences API | 0.5 | $800 | | | | | | Planned | |
+
+### Phase 4 — Core Asset Management
+
+| Task | Description | Est. days | Human-equiv cost | Agent wall-clock | Model(s) | Est. tokens | Token cost | AWS cost delta | Status | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| P4-01 | Schema migration: core entities | 1.5 | $2,400 | | | | | | Planned | |
+| P4-02 | Manufacturer seed + management API | 1 | $1,600 | | | | | | Planned | |
+| P4-03 | Spec schemas (zod discriminated union) | 1 | $1,600 | | | | | | Planned | |
+| P4-04 | Asset API | 3 | $4,800 | | | | | | Planned | |
+| P4-05 | Depreciation SQL + parity tests | 2 | $3,200 | | | | | | Planned | |
+| P4-06 | Asset list UI | 2.5 | $4,000 | | | | | | Planned | |
+| P4-07 | Asset form UI | 2.5 | $4,000 | | | | | | Planned | |
+| P4-08 | Asset detail page | 2 | $3,200 | | | | | | Planned | |
+| P4-09 | Depreciation schedule schema + API + resolution | 2.5 | $4,000 | | | | | | Planned | |
+
+### Phase 5 — Attachments
+
+| Task | Description | Est. days | Human-equiv cost | Agent wall-clock | Model(s) | Est. tokens | Token cost | AWS cost delta | Status | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| P5-01 | Attachment schema + presigned upload API | 1.5 | $2,400 | | | | | | Planned | |
+| P5-02 | ClamAV Lambda | 2.5 | $4,000 | | | | | | Planned | |
+| P5-03 | Scan-status sweep job | 1 | $1,600 | | | | | | Planned | |
+| P5-04 | Download + delete API | 1 | $1,600 | | | | | | Planned | |
+| P5-05 | Attachment UI | 2 | $3,200 | | | | | | Planned | |
+
+### Phase 6 — Notifications
+
+| Task | Description | Est. days | Human-equiv cost | Agent wall-clock | Model(s) | Est. tokens | Token cost | AWS cost delta | Status | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| P6-01 | Notification schema + generation job | 2 | $3,200 | | | | | | Planned | |
+| P6-02 | SES digest email | 1.5 | $2,400 | | | | | | Planned | |
+| P6-03 | Notification API + state machine | 1 | $1,600 | | | | | | Planned | |
+| P6-04 | Notification UI | 1.5 | $2,400 | | | | | | Planned | |
+
+### Phase 7 — Dashboard and Reports
+
+| Task | Description | Est. days | Human-equiv cost | Agent wall-clock | Model(s) | Est. tokens | Token cost | AWS cost delta | Status | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| P7-01 | Dashboard aggregate API | 2 | $3,200 | | | | | | Planned | |
+| P7-02 | Dashboard UI | 2.5 | $4,000 | | | | | | Planned | |
+| P7-03 | Report queries + CSV export | 4.5 | $7,200 | | | | | | Planned | |
+| P7-04 | Report UI | 2.5 | $4,000 | | | | | | Planned | |
+
+### Phase 8 — Decommissioning, Workspace Sync, Settings, Profile
+
+| Task | Description | Est. days | Human-equiv cost | Agent wall-clock | Model(s) | Est. tokens | Token cost | AWS cost delta | Status | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| P8-01 | Decommission schema + API | 3 | $4,800 | | | | | | Planned | |
+| P8-02 | Decommission UI | 2.5 | $4,000 | | | | | | Planned | |
+| P8-03 | Workspace sync service | 2.5 | $4,000 | | | | | | Planned | |
+| P8-04 | System Settings — integrations | 4 | $6,400 | | | | | | Planned | |
+| P8-05 | System Settings — application + user management | 2.5 | $4,000 | | | | | | Planned | |
+| P8-06 | Bottom-left user menu + profile page | 1.5 | $2,400 | | | | | | Planned | |
+| P8-07 | Dark theme pass | 1.5 | $2,400 | | | | | | Planned | |
+| P8-08 | Log rotation/export job | 2 | $3,200 | | | | | | Planned | |
+| P8-09 | First-run setup wizard — setup mode + guided flow | 3.5 | $5,600 | | | | | | Planned | |
+| P8-10 | Automatic setup mode + completion page | 2.5 | $4,000 | | | | | | Planned | |
+
+### Phase 9 — Full Test Suites and Pipeline Completion
+
+| Task | Description | Est. days | Human-equiv cost | Agent wall-clock | Model(s) | Est. tokens | Token cost | AWS cost delta | Status | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| P9-01 | Seed/fixture script | 1 | $1,600 | | | | | | Planned | |
+| P9-02 | Integration suite completion | 4 | $6,400 | | | | | | Planned | |
+| P9-03 | Playwright regression suite | 3.5 | $5,600 | | | | | | Planned | |
+| P9-04 | ZAP integration | 1.5 | $2,400 | | | | | | Planned | |
+| P9-05 | Infra plan-test completion | 2 | $3,200 | | | | | | Planned | |
+| P9-06 | Dependabot + scheduled scans | 0.5 | $800 | | | | | | Planned | |
+
+### Phase 10 — Hardening and Launch
+
+| Task | Description | Est. days | Human-equiv cost | Agent wall-clock | Model(s) | Est. tokens | Token cost | AWS cost delta | Status | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| P10-01 | Security review + OWASP checklist | 2 | $3,200 | | | | | | Planned | |
+| P10-02 | Prod environment stand-up | 1 | $1,600 | | | | | | Planned | |
+| P10-03 | Backup/restore drill | 1 | $1,600 | | | | | | Planned | |
+| P10-04 | Runbook + admin documentation | 2 | $3,200 | | | | | | Planned | |
+| P10-05 | Acceptance test execution in prod | 1 | $1,600 | | | | | | Planned | |
+| P10-06 | Initial data load + role assignment | 1 | $1,600 | | | | | | Planned | |
