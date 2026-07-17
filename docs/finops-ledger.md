@@ -90,7 +90,7 @@ Variance: agent delivery cost (tokens + AWS) vs. human-labor baseline, with note
 
 | Task | Description | Est. days | Human-equiv cost | Agent wall-clock | Model(s) | Input tokens | Output tokens | Token cost | AWS cost delta | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| P1-01 | Terraform bootstrap | 0.5 | $800 | | | | | | | Planned | |
+| P1-01 | Terraform bootstrap | 0.5 | $800 | 0.3 h | Fable 5 | ~50,000 fresh + cache (see P0 method note) | ~7,000 | ~$3 incl. cache-read share | ~$1/mo (KMS CMK; S3/DynamoDB negligible) | Done 2026-07-17 | `infra/bootstrap/`: versioned SSE-KMS (CMK, rotation) state bucket w/ TLS-only policy + public-access block, PAY_PER_REQUEST lock table, provider `default_tags` (Project/ManagedBy). Applied manually per IAC-401 (one transient DynamoDB create failure, clean on retry). AC verified: `envs/dev` `terraform init` against remote state succeeds; plan runs with state lock. envs/dev root carries Project/Environment default_tags (IAC-402) |
 | P1-02 | Network module | 2 | $3,200 | | | | | | | Planned | |
 | P1-03 | Security groups | 0.5 | $800 | | | | | | | Planned | |
 | P1-04 | ACM + Route 53 + ALB module | 1.5 | $2,400 | | | | | | | Planned | |

@@ -15,6 +15,11 @@
 *.tfstate.backup
 *.tfvars
 
+# Terraform working directories (providers, modules); lock files ARE committed
+**/.terraform/
+tfplan
+*.tfplan
+
 # Dependencies and build output
 node_modules/
 dist/
