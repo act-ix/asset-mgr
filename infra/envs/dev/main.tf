@@ -20,3 +20,22 @@ variable "region" {
   type        = string
   default     = "us-east-1"
 }
+
+module "network" {
+  source = "../../modules/network"
+
+  name_prefix = "asset-mgr-dev"
+  azs         = ["${var.region}a", "${var.region}b"]
+
+  # INF-301 as amended 2026-07-17: dev uses the self-managed fck-nat instance.
+  nat_type = "instance"
+}
+
+output "vpc_id" {
+  value = module.network.vpc_id
+}
+
+output "nat_public_ip" {
+  description = "Static egress IP for IdP allowlists"
+  value       = module.network.nat_public_ip
+}

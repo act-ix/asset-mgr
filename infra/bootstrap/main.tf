@@ -20,9 +20,30 @@ locals {
   bucket_name = "${var.project}-tfstate-${data.aws_caller_identity.current.account_id}"
 }
 
+data "aws_iam_policy_document" "tfstate_key" {
+  # Explicit key policy (CKV2_AWS_64): account root retains full control;
+  # grants to principals flow through IAM as usual.
+  # In a KMS key policy, Resource "*" means "this key" — not all resources.
+  #checkov:skip=CKV_AWS_109:KMS key policy — Resource "*" is scoped to this key by definition
+  #checkov:skip=CKV_AWS_111:KMS key policy — Resource "*" is scoped to this key by definition
+  #checkov:skip=CKV_AWS_356:KMS key policy — Resource "*" is scoped to this key by definition
+  statement {
+    sid       = "AccountRootAdmin"
+    effect    = "Allow"
+    actions   = ["kms:*"]
+    resources = ["*"]
+
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"]
+    }
+  }
+}
+
 resource "aws_kms_key" "tfstate" {
   description         = "SSE-KMS key for the Terraform state bucket"
   enable_key_rotation = true
+  policy              = data.aws_iam_policy_document.tfstate_key.json
 }
 
 resource "aws_kms_alias" "tfstate" {
@@ -31,7 +52,31 @@ resource "aws_kms_alias" "tfstate" {
 }
 
 resource "aws_s3_bucket" "tfstate" {
+  #checkov:skip=CKV_AWS_144:Cross-region replication is overkill for a dev-scale state bucket; versioning + KMS cover recovery
+  #checkov:skip=CKV2_AWS_62:No consumer for state-bucket event notifications
+  #checkov:skip=CKV_AWS_18:Access logging would require a second (itself unlogged) bucket; state access is auditable via CloudTrail if needed
   bucket = local.bucket_name
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "tfstate" {
+  bucket = aws_s3_bucket.tfstate.id
+
+  rule {
+    id     = "expire-old-state-versions"
+    status = "Enabled"
+
+    filter {}
+
+    noncurrent_version_expiration {
+      noncurrent_days = 90
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.tfstate]
 }
 
 resource "aws_s3_bucket_versioning" "tfstate" {
@@ -95,6 +140,7 @@ resource "aws_s3_bucket_policy" "tfstate" {
 }
 
 resource "aws_dynamodb_table" "tf_lock" {
+  #checkov:skip=CKV_AWS_119:Lock table stores only opaque lock IDs — no sensitive data; AWS-owned SSE is sufficient
   name         = "${var.project}-tf-lock"
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "LockID"
@@ -105,6 +151,10 @@ resource "aws_dynamodb_table" "tf_lock" {
   }
 
   server_side_encryption {
+    enabled = true
+  }
+
+  point_in_time_recovery {
     enabled = true
   }
 }

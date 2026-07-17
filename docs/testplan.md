@@ -222,15 +222,15 @@ This document provides the **inverse view** the other baselines do not: for ever
 
 | Req | Method | AC | Owning suite / task | Test / evidence reference | Status |
 |---|---|---|---|---|---|
-| INF-300 | Pipeline | — | P9-05 (DB route table: no 0.0.0.0/0) | — | Planned |
-| INF-301 | Inspection | — | Terraform review (P10-01) | — | Planned |
+| INF-300 | Pipeline | — | P9-05 (DB route table: no 0.0.0.0/0) | Interim (P1-02, 2026-07-17): live check on dev `rtb-095d59dc3f15ad583` — only the `local` route, no 0.0.0.0/0; module has no `aws_route` on the DB table. Plan-test lands P9-05 | Partial |
+| INF-301 | Inspection | — | Terraform review (P10-01) | Interim (P1-02, 2026-07-17): dev applied with `nat_type="instance"` (fck-nat `t4g.nano`, IMDSv2, SSM-only access, `source_dest_check=false`); module supports `"gateway"` for prod. Checkov clean | Partial |
 | INF-302 | Pipeline | — | Smoke (TLS 1.3; HTTP 301) | — | Planned |
 | INF-303 | Inspection | — | Task-definition review (P10-01) | — | Planned |
 | INF-304 | Pipeline | AC-10 | P9-05 (`publicly_accessible=false`, encryption) | — | Planned |
 | INF-305 | Pipeline | AC-10 | P9-05 (SG rules match spec) | — | Planned |
 | INF-306 | Inspection + Integration | — | P1-07 (out-of-scope secret denied); policy review | — | Planned |
 | INF-307 | Pipeline + Integration | — | P9-05 (public-access block); unauthenticated GET 403 | — | Planned |
-| IAC-400…402 | Inspection | — | Repo/backend/tagging review (P10-01) | — | Planned |
+| IAC-400…402 | Inspection | — | Repo/backend/tagging review (P10-01) | Interim (P1-01, 2026-07-17): S3 remote state (SSE-KMS CMK, versioned, TLS-only) + DynamoDB lock; `envs/dev` init/plan against remote state verified; `default_tags` Project/Environment/ManagedBy on both roots | Partial |
 | IAC-403 | Pipeline | — | infra-cd required status checks | — | Planned |
 
 ### 5.12 CI/CD (CI-405…CI-412)
