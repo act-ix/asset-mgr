@@ -211,7 +211,7 @@ This document provides the **inverse view** the other baselines do not: for ever
 |---|---|---|---|---|---|
 | NFR-220 | Integration + Pipeline | — | P0-02 (`/readyz` 503); smoke `/healthz` | — | Planned |
 | NFR-221 | Demonstration | — | P10-03 (restore drill vs. RPO/RTO) | — | Planned |
-| NFR-222 | Demonstration + Inspection | — | P1-10 (forced task kill → alarm; alarm inventory) | — | Planned |
+| NFR-222 | Demonstration + Inspection | — | P1-10 (forced task kill → alarm; alarm inventory) | Interim (P1-10, 2026-07-17): forced `stop-task` → `ecs-running-below-desired` OK→ALARM at 19:27:46, OK on self-heal at 19:28:46 (alarm history); 15 synthetic level-50 log events → `app-error-rate` ALARM at 19:27:07. Full D§18 alarm set + metric filters + dashboard deployed; SNS topic live (email subscription pending stakeholder address) | Partial |
 | NFR-223 | Demonstration | — | P10-04 (rollback executed from runbook alone) | — | Planned |
 | NFR-224 (S) | Pipeline + Inspection | — | P9-04/P9-06 (scheduled runs; triage records) | — | Planned |
 | NFR-225 | Integration + Unit + Inspection | — | P0-07 (exception ↔ traceId correlation; redaction unit test); P1-10 (error-rate alarm config) | `app/src/common/logging/logger.spec.ts` (config-level redaction incl. buyer contact; traceId on every line) · `problem-details.contract.spec.ts` (one error log, stack + traceId match response) | Partial (P0-07 done 2026-07-17; P1-10 pending) |

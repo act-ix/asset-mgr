@@ -102,6 +102,25 @@ module "ecs" {
   attachments_kms_key_arn = module.attachments.kms_key_arn
 }
 
+module "observability" {
+  source = "../../modules/observability"
+
+  name_prefix = "asset-mgr-dev"
+
+  # Email subscription pending stakeholder address; topic exists for alarms.
+  alarm_email = ""
+
+  logs_kms_key_arn    = module.ecs.logs_kms_key_arn
+  secrets_kms_key_arn = module.secrets.secrets_kms_key_arn
+  app_log_group_name  = module.ecs.app_log_group_name
+
+  alb_arn_suffix          = module.alb.alb_arn_suffix
+  target_group_arn_suffix = module.alb.target_group_arn_suffix
+  ecs_cluster_name        = module.ecs.cluster_name
+  ecs_service_name        = module.ecs.service_name
+  rds_identifier          = module.rds.identifier
+}
+
 output "vpc_id" {
   value = module.network.vpc_id
 }
