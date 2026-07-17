@@ -59,8 +59,27 @@ module "rds" {
   master_secret_kms_key_arn = module.secrets.secrets_kms_key_arn
 }
 
+module "alb" {
+  source = "../../modules/alb"
+
+  name_prefix = "asset-mgr-dev"
+
+  # D§21 item 2 (resolved 2026-07-17): dev deployment lives at
+  # dev.app.avroassets.com in the avroassets.com zone.
+  domain_name    = "dev.app.avroassets.com"
+  hosted_zone_id = "Z0694811WPAM4YV8TQ17"
+
+  vpc_id            = module.network.vpc_id
+  public_subnet_ids = module.network.public_subnet_ids
+  alb_sg_id         = module.security_groups.alb_sg_id
+}
+
 output "vpc_id" {
   value = module.network.vpc_id
+}
+
+output "app_url" {
+  value = module.alb.app_url
 }
 
 output "db_endpoint" {
