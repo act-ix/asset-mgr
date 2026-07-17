@@ -80,6 +80,28 @@ module "attachments" {
   name_prefix = "asset-mgr-dev"
 }
 
+module "ecs" {
+  source = "../../modules/ecs"
+
+  name_prefix      = "asset-mgr-dev"
+  app_subnet_ids   = module.network.app_subnet_ids
+  app_sg_id        = module.security_groups.app_sg_id
+  target_group_arn = module.alb.target_group_arn
+
+  # Placeholder until the CI publish job owns tags (CI-406): the real app
+  # image built from app/Dockerfile, pushed manually once for P1-07.
+  image = "104322895649.dkr.ecr.us-east-1.amazonaws.com/asset-mgr-dev-app:p1-07-placeholder"
+
+  db_credentials_secret_arn = module.rds.master_user_secret_arn
+  db_host                   = module.rds.address
+  db_name                   = module.rds.db_name
+  secrets_kms_key_arn       = module.secrets.secrets_kms_key_arn
+  secret_arn_prefix         = module.secrets.secret_arn_prefix
+
+  attachments_bucket_arn  = module.attachments.bucket_arn
+  attachments_kms_key_arn = module.attachments.kms_key_arn
+}
+
 output "vpc_id" {
   value = module.network.vpc_id
 }

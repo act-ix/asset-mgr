@@ -1,0 +1,88 @@
+variable "name_prefix" {
+  description = "Resource name prefix (e.g. asset-mgr-dev)"
+  type        = string
+}
+
+variable "app_subnet_ids" {
+  description = "Private app subnets"
+  type        = list(string)
+}
+
+variable "app_sg_id" {
+  description = "app-sg per D§15.2"
+  type        = string
+}
+
+variable "target_group_arn" {
+  description = "ALB target group (P1-04)"
+  type        = string
+}
+
+variable "app_port" {
+  type    = number
+  default = 3000
+}
+
+variable "image" {
+  description = "Full image URI to run (placeholder until the CI publish job takes over, CI-406)"
+  type        = string
+}
+
+variable "cpu" {
+  description = "Fargate task CPU units (0.5 vCPU per D§15.3)"
+  type        = number
+  default     = 512
+}
+
+variable "memory" {
+  description = "Fargate task memory MiB (1 GB per D§15.3)"
+  type        = number
+  default     = 1024
+}
+
+variable "desired_count" {
+  type    = number
+  default = 1
+}
+
+variable "db_credentials_secret_arn" {
+  description = "RDS-managed master credential ARN (injected by ARN, never by value)"
+  type        = string
+}
+
+variable "db_host" {
+  type = string
+}
+
+variable "db_port" {
+  type    = number
+  default = 5432
+}
+
+variable "db_name" {
+  type = string
+}
+
+variable "secrets_kms_key_arn" {
+  description = "CMK protecting app secrets (execution role must decrypt to inject)"
+  type        = string
+}
+
+variable "secret_arn_prefix" {
+  description = "ARN prefix for the app's Secrets Manager scope (D§16)"
+  type        = string
+}
+
+variable "attachments_bucket_arn" {
+  type = string
+}
+
+variable "attachments_kms_key_arn" {
+  type = string
+}
+
+variable "app_log_retention_days" {
+  description = "Initial app-group retention; the application manages it thereafter (FR-182 #5)"
+  type        = number
+  default     = 90
+}
