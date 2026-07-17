@@ -9,7 +9,7 @@
 | Est. days | Copied from `docs/tasks.md` (authoritative; do not edit here) |
 | Human-equiv cost | Est. days × 8 h × **$200/hr** = Est. days × $1,600 (stakeholder-set rate for dev/DevOps equivalent) |
 | Agent wall-clock | Actual elapsed working time the agent spent on the task (start of work → task accepted), recorded by the agent |
-| Model(s) | Model(s) used for the task (e.g., Sonnet, Fable) |
+| Model(s) | Model(s) used for the task (e.g., Sonnet, Fable). **Model-mix policy** (AGENTS.md §2): single-threaded phase — primary agent implements directly; delegation phase — Sonnet-class workhorse for spec-driven tasks, Opus-class reserved for high-subtlety tasks, fast models for mechanical churn. Each Phase Cost Report reviews cost-per-task by model to tune the mix |
 | Input tokens | Agent's estimate of total **input** (prompt/context) tokens consumed on the task, all sessions |
 | Output tokens | Agent's estimate of total **output** (generated) tokens produced on the task, all sessions |
 | Token cost | **Authoritative source: the Cursor usage dashboard / Anthropic console.** The agent records an estimate at task completion (input and output priced at the model's respective rates); reconcile against the dashboard at each phase end and correct the row |

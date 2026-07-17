@@ -26,6 +26,7 @@ Precedence within requirements: the FR-165 role matrix is authoritative over any
 - **Update `docs/testplan.md` in the same PR** that lands a covering test or evidence: fill the row's `Test / evidence reference` and `Status`. A PR claiming to satisfy a requirement without updating its matrix row is incomplete.
 - **FinOps ledger (mandatory):** on completing any task, fill its row in `docs/finops-ledger.md` — agent wall-clock, model(s), **input tokens and output tokens (tracked separately)**, token cost, AWS cost delta, status + date — in the same commit that completes the task. **At each phase end, deliver a Phase Cost Report to the stakeholder** (per-task + phase totals in three categories: Estimated Human Labor at $200/hr, Total Input and Output Tokens with cost, AWS Hosting Costs), reconciled against the Cursor usage dashboard and Cost Explorer, and append it to the ledger's "Phase cost reports" section. See the ledger's Update protocol and report template.
 - **Phase 4 trigger:** when starting the first Phase 4 task, surface the "Scheduled re-evaluations" section of `docs/finops-ledger.md` to the stakeholder (Graphify token-cost re-evaluation).
+- **Model selection for delegation (stakeholder-approved 2026-07-17):** during the single-threaded phase, the primary session agent implements tasks directly — no coding subagents by default (subagents are for isolated side-work: exploration, reviews, worktree experiments). When delegation begins (parallel phase): **Sonnet-class thinking model is the workhorse** for spec-driven implementation (most tasks — the baselines carry the design decisions); **Opus-class is reserved for high-subtlety tasks** (depreciation SQL/TS parity P4-05, notification catch-up/dedupe semantics Phase 6, book-value freeze P8-02, setup-wizard orchestration P8-09/P8-10); fast/mechanical models for low-ambiguity bulk churn. Record actual model(s) in each task's FinOps ledger row; review cost-per-task by model in every Phase Cost Report and adjust the mix on evidence.
 
 ## 3. Repository Layout
 
@@ -85,7 +86,7 @@ docs/                 # the four baselines + README source material
 - Use the deterministic seed fixtures (P9-01) for anything DB-backed; do not create ad-hoc fixture data in individual tests when a seed case exists (purchase/warranty dates are engineered to hit every interval and boundary).
 - Coverage gate: ≥ 80% on changed code (CI-405). Integration suite must stay under 10 minutes in CI (P9-02 AC).
 - Boundary cases that must always be covered when touching depreciation/notifications: months 0, L−1, L, L+1, for default and non-default `L`/`R`; every notification interval; the missed-day catch-up scenario.
-- E2E covers AC-01…AC-07 plus wizard modes and error boundaries; AC-11/AC-12 live at the integration layer; AC-08…AC-10 are pipeline evidence — do not duplicate pipeline evidence as E2E tests.
+- E2E covers AC-01…AC-07 plus wizard modes and error boundaries; AC-11…AC-14 live at the integration layer; AC-08…AC-10 are pipeline evidence — do not duplicate pipeline evidence as E2E tests.
 - Local verification: `npm run verify` (lint + typecheck + unit) must pass before pushing; `docker compose up` gives app + Postgres 18 for integration work.
 
 ## 7. Frontend Conventions

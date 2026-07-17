@@ -53,7 +53,7 @@ The application serves a small internal audience (3–5 concurrent users) and is
 
 ## Documentation
 
-All three documents are baselined and are the authoritative sources for implementation:
+The four baselined documents are the authoritative sources for implementation; the FinOps ledger is a living operational record:
 
 | Document | Purpose |
 |---|---|
@@ -61,6 +61,7 @@ All three documents are baselined and are the authoritative sources for implemen
 | [Design](docs/design.md) (v1.4) | Architecture, data model (authoritative schema), API design, auth/session handling, background jobs, setup-workflow design (§13a), schedule-resolution design (§5.5), AWS infrastructure, Terraform layout, CI/CD, observability, testing |
 | [Task Breakdown](docs/tasks.md) (v1.4) | Phased implementation plan (P0–P10), milestones M1–M5, estimates (126.5 engineer-days), critical path, and external blockers |
 | [Test Plan](docs/testplan.md) (v1.2) | Requirement-to-test traceability matrix (the inverse view: requirement → owning suite → test/evidence), non-automatable evidence procedures, and the M5 release-record process |
+| [FinOps Ledger](docs/finops-ledger.md) (living) | Per-task development cost tracking — human-labor baseline ($200/hr), input/output tokens, AWS spend — with phase-end cost reports and scheduled cost-tooling re-evaluations |
 
 Requirement IDs (e.g., `FR-110`), design sections (`D§5.1`), and task IDs (`P4-01`) are cross-referenced throughout; use them in commits and PRs for traceability.
 
