@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeShellExecution": [
+      {
+        "command": ".cursor/hooks/guard-shell.sh",
+        "failClosed": true,
+        "timeout": 150
+      }
+    ],
+    "afterShellExecution": [
+      {
+        "command": ".cursor/hooks/audit-shell.sh",
+        "timeout": 10
+      }
+    ],
+    "beforeReadFile": [
+      {
+        "command": ".cursor/hooks/guard-read-secrets.sh",
+        "failClosed": true,
+        "timeout": 10
+      }
+    ],
+    "stop": [
+      {
+        "command": ".cursor/hooks/notify-stop.sh",
+        "timeout": 10
+      }
+    ],
+    "preToolUse": [
+      {
+        "command": ".cursor/hooks/guard-write-secrets.sh",
+        "matcher": "Write|StrReplace|Edit",
+        "failClosed": true,
+        "timeout": 10
+      },
+      {
+        "command": ".cursor/hooks/guard-protect-hooks.sh",
+        "matcher": "Write|StrReplace|Edit|Delete",
+        "failClosed": true,
+        "timeout": 150
+      }
+    ]
+  }
+}

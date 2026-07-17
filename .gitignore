@@ -1,0 +1,24 @@
+# Local agent audit logs (never commit)
+.agents/audit/
+.cursor/audit/
+
+# MCP config holds the real GitHub PAT once configured (never commit)
+.cursor/mcp.json
+
+# Environment and secret material
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.tfstate
+*.tfstate.backup
+*.tfvars
+
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+
+# OS / editor noise
+.DS_Store

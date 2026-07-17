@@ -1,0 +1,267 @@
+# Asset Management Application — Test Plan & Traceability Matrix
+
+**Document version:** 1.1
+**Status:** Baseline for implementation
+**Based on:** Requirements Document v1.6, Design Document v1.3, Task Breakdown v1.3
+**Date:** 2026-07-16
+
+**Revision summary (v1.0 → v1.1):** rebased on the v1.6/v1.3/v1.3 baselines (FinOps). New rows: AC-13, AC-14 (§4) and FR-112 (§5.2); FR-111, FR-135, and FR-180 rows extended for schedule parameter sources, horizon projections, and the Depreciation Schedules settings section.
+**Audience:** Development team, reviewers, release approver
+
+---
+
+## Table of Contents
+
+- [1. Purpose and Scope](#1-purpose-and-scope)
+- [2. How to Read and Maintain This Document](#2-how-to-read-and-maintain-this-document)
+- [3. Suite Locations (planned repository layout)](#3-suite-locations-planned-repository-layout)
+- [4. Acceptance Criteria Matrix (AC-01…AC-14)](#4-acceptance-criteria-matrix-ac-01ac-14)
+- [5. Requirement Traceability Matrix](#5-requirement-traceability-matrix)
+  - [5.1 Technology (TEC)](#51-technology-tec)
+  - [5.2 Asset Management (FR-100…FR-123)](#52-asset-management-fr-100fr-123)
+  - [5.3 Dashboards and Reporting (FR-130…FR-137)](#53-dashboards-and-reporting-fr-130fr-137)
+  - [5.4 Notifications (FR-140…FR-145)](#54-notifications-fr-140fr-145)
+  - [5.5 Decommissioning (FR-150…FR-156)](#55-decommissioning-fr-150fr-156)
+  - [5.6 Identity, Access, Users (FR-160…FR-177)](#56-identity-access-users-fr-160fr-177)
+  - [5.7 Settings, Logging Destinations, Setup, Storage (FR-180…FR-184)](#57-settings-logging-destinations-setup-storage-fr-180fr-184)
+  - [5.8 Security NFRs (NFR-200…NFR-207)](#58-security-nfrs-nfr-200nfr-207)
+  - [5.9 UX and Error-Handling NFRs (NFR-210…NFR-215)](#59-ux-and-error-handling-nfrs-nfr-210nfr-215)
+  - [5.10 Reliability, Operations, Logging NFRs (NFR-220…NFR-227)](#510-reliability-operations-logging-nfrs-nfr-220nfr-227)
+  - [5.11 Infrastructure and IaC (INF-300…INF-307, IAC-400…IAC-403)](#511-infrastructure-and-iac-inf-300inf-307-iac-400iac-403)
+  - [5.12 CI/CD (CI-405…CI-412)](#512-cicd-ci-405ci-412)
+- [6. Non-Automatable Verification (Inspection / Demonstration / Analysis)](#6-non-automatable-verification-inspection--demonstration--analysis)
+- [7. M5 Release-Record Procedure (feeds P10-05)](#7-m5-release-record-procedure-feeds-p10-05)
+- [8. Maintenance](#8-maintenance)
+
+---
+
+## 1. Purpose and Scope
+
+This document provides the **inverse view** the other baselines do not: for every requirement and acceptance criterion, which concrete test (or evidence artifact) proves it, where that test lives, and its current status. It is the working checklist during Phase 9 and becomes the **evidence index for the M5 release record** (task P10-05).
+
+**What this document deliberately does *not* repeat** (single source of truth elsewhere):
+
+| Topic | Authoritative source |
+|---|---|
+| Test layer strategy, tooling, scope per layer | Design §19 |
+| CI gating, required checks, coverage threshold (≥ 80% changed code) | Requirements CI-405, Design §17.1 |
+| Test-suite build-out tasks and estimates | Tasks P9-01…P9-06 |
+| Acceptance criteria definitions | Requirements §14 (AC-01…AC-14) |
+| Per-requirement verification methods | Requirements `Verify:` metadata (mirrored here) |
+
+## 2. How to Read and Maintain This Document
+
+- **One row per requirement** (and one per acceptance criterion in §4). The `Test / evidence reference` column starts as `—` and is filled in by the PR that lands the covering test or produces the evidence. **A PR that claims to satisfy a requirement must update its row** — reviewers enforce this (it mirrors the Definition of Done rule that the reviewer, not the author, verifies acceptance criteria).
+- **Status values:** `Planned` (no test yet) · `In progress` (partial coverage) · `Automated` (test exists and is green in CI) · `Evidence` (non-automatable; artifact attached/linked) · `Descoped` (Should-priority item explicitly dropped by stakeholder decision).
+- `(S)` after a requirement ID marks **Should** priority — descope candidates; everything else is Must.
+- **Verification methods** follow the requirements doc: `Unit`, `Integration`, `API` (incl. contract), `E2E` (Playwright), `Pipeline` (CI run history / plan assertions), `Inspection`, `Demonstration`, `Analysis`.
+- Requirements verified by `Inspection`/`Demonstration`/`Analysis` can never reach `Automated`; their terminal state is `Evidence` (see §6).
+
+## 3. Suite Locations (planned repository layout)
+
+| Suite | Tooling | Planned location | Runs in |
+|---|---|---|---|
+| Backend unit | Jest | `app/src/**/*.spec.ts` | app-ci `unit` |
+| Frontend unit | Vitest | `app/src/**/*.test.tsx` | app-ci `unit` |
+| Integration | Jest + Postgres 16 container | `app/test/integration/` | app-ci `integration` |
+| API / contract | Jest + generated OpenAPI spec | `app/test/contract/` | app-ci `integration` |
+| E2E / regression | Playwright | `app/e2e/` | app-ci `e2e-dast` |
+| Security scans | Semgrep, gitleaks, Trivy, ZAP | pipeline-defined | app-ci (per CI-405) |
+| Infra plan tests | Terratest / `terraform test` | `infra/test/` | infra-cd `plan-tests` |
+| Seed fixtures | deterministic seed script (P9-01) | `app/test/fixtures/` | all DB-backed suites |
+
+## 4. Acceptance Criteria Matrix (AC-01…AC-14)
+
+| AC | Verifies | Method | Owning suite / task | Test / evidence reference | Status |
+|---|---|---|---|---|---|
+| AC-01 | FR-165, FR-166 | API | Integration/contract · P9-02 | — | Planned |
+| AC-02 | FR-111, FR-140, FR-141, FR-135 #6 | Integration + E2E | P9-02, P9-03 | — | Planned |
+| AC-03 | FR-141…FR-145 | Integration | P6-01 tests · P9-02 | — | Planned |
+| AC-04 | NFR-201 | E2E | P9-03 | — | Planned |
+| AC-05 | NFR-202 | Integration (clock) | P3-04 tests · P9-02 | — | Planned |
+| AC-06 | FR-176, FR-177 | E2E | P9-03 | — | Planned |
+| AC-07 | FR-152, FR-155 | API + Integration | P8-01 tests · P9-02 | — | Planned |
+| AC-08 | CI-405, NFR-200, NFR-204 | Pipeline | P0-06/P9-04 run history | — | Planned |
+| AC-09 | CI-410 | Pipeline | P2-02 run history | — | Planned |
+| AC-10 | INF-304/305, NFR-203/205 | Pipeline + Inspection | P9-05 plan tests + review | — | Planned |
+| AC-11 | FR-110, FR-141 | API + Integration | P4-04/P6-01 tests · P9-02 | — | Planned |
+| AC-12 | FR-180 #5, FR-111, FR-140, FR-155 | Integration | P8-05 tests · P9-02 | — | Planned |
+| AC-13 | FR-112, FR-111, FR-140, FR-155, FR-180 #7 | API + Integration | P4-09 tests · P9-02 (precedence matrix, bulk skip, archive guard, invariance) | — | Planned |
+| AC-14 | FR-135 #4, FR-112, FR-111 | Integration | P7-03 tests · P9-02 (horizon values per parameter source; residual floor; subtotals) | — | Planned |
+
+## 5. Requirement Traceability Matrix
+
+### 5.1 Technology (TEC)
+
+| Req | Method | AC | Owning suite / task | Test / evidence reference | Status |
+|---|---|---|---|---|---|
+| TEC-001 | Inspection | — | P10-01 (license review) | — | Planned |
+| TEC-002 | Inspection | — | P10-01 (repo/infra review) | — | Planned |
+
+### 5.2 Asset Management (FR-100…FR-123)
+
+| Req | Method | AC | Owning suite / task | Test / evidence reference | Status |
+|---|---|---|---|---|---|
+| FR-100 | API | — | Contract · P4-04 | — | Planned |
+| FR-101 | API | — | Contract · P4-04 (serial 409) | — | Planned |
+| FR-102 | Integration | — | P4-02 (seed, deactivation) | — | Planned |
+| FR-103 | Unit | — | P4-03 (spec unions, per category) | — | Planned |
+| FR-104 | E2E | — | P4-07 · P9-03 | — | Planned |
+| FR-105 | Integration | — | P4-04 (each transition rule) | — | Planned |
+| FR-110 | API | AC-11 | P4-04 (warranty `None` matrix) | — | Planned |
+| FR-111 | Unit | AC-02, AC-12, AC-13 | P4-05 (boundaries per parameter source, SQL/TS parity table) | — | Planned |
+| FR-112 | API + Integration | AC-13 | P4-09 (CRUD bounds; single/bulk/category assignment; precedence; archive guard; freeze + lifecycle invariance) | — | Planned |
+| FR-120 | API | — | P5-01 (role rejection) | — | Planned |
+| FR-121 | API | — | P5-01 (26 MB, 21st file, bad type) | — | Planned |
+| FR-122 | Integration | — | P5-04 (presign expiry, key format) | — | Planned |
+| FR-123 | Integration | — | P5-02/P5-03 (EICAR, magic bytes) | — | Planned |
+
+### 5.3 Dashboards and Reporting (FR-130…FR-137)
+
+| Req | Method | AC | Owning suite / task | Test / evidence reference | Status |
+|---|---|---|---|---|---|
+| FR-130 | E2E | — | P7-02 · P9-03 (View Only read-only panel) | — | Planned |
+| FR-131 | Integration | — | P7-01 (series vs. fixtures) | — | Planned |
+| FR-132 (S) | E2E | — | P7-02 (tile → filtered list) | — | Planned |
+| FR-135 | Integration + API | AC-14 | P7-03 (8 reports vs. fixtures; filter whitelist; horizon projections per parameter source) | — | Planned |
+| FR-136 (S) | Demonstration | — | P10-05 walkthrough | — | Planned |
+| FR-137 (S) | E2E | — | P7-04 · P9-03 (URL state) | — | Planned |
+
+### 5.4 Notifications (FR-140…FR-145)
+
+| Req | Method | AC | Owning suite / task | Test / evidence reference | Status |
+|---|---|---|---|---|---|
+| FR-140 | Integration | AC-12 | P6-01 (setting shifts dates) | — | Planned |
+| FR-141 | Integration | AC-11 | P6-01 (`None` + decommissioned excluded) | — | Planned |
+| FR-142 | Integration | AC-03 | P6-01 (intervals, twice-run, missed day) | — | Planned |
+| FR-143 | Integration | AC-03 | P6-02 (digest, opt-out) | — | Planned |
+| FR-144 | API | AC-03 | P6-03 (role rejection, actor/timestamp) | — | Planned |
+| FR-145 | Integration | AC-03 | P6-01 (constraint-level dedupe) | — | Planned |
+
+### 5.5 Decommissioning (FR-150…FR-156)
+
+| Req | Method | AC | Owning suite / task | Test / evidence reference | Status |
+|---|---|---|---|---|---|
+| FR-150 | Integration | — | P8-01 (totals, freeze, assignee clear) | — | Planned |
+| FR-151 | API | — | P8-01 (type whitelist) | — | Planned |
+| FR-152 | API | AC-07 | P8-01 (buyer-contact required) | — | Planned |
+| FR-153 | API | — | P8-01 (disposed branch validation) | — | Planned |
+| FR-154 | API | — | P8-01 (HR 403; audited correction) | — | Planned |
+| FR-155 | Integration | AC-07 | P8-01 (freeze vs. later setting change) | — | Planned |
+| FR-156 (S) | API + Integration | — | P8-01 (write-off branch) | — | Planned |
+
+### 5.6 Identity, Access, Users (FR-160…FR-177)
+
+| Req | Method | AC | Owning suite / task | Test / evidence reference | Status |
+|---|---|---|---|---|---|
+| FR-160 | E2E + Inspection | — | P9-03 (both flows); P10-01 (no password storage) | — | Planned |
+| FR-161 | Integration | — | P3-02 (View Only default; deactivated rejected; FR-183 exception) | — | Planned |
+| FR-165 | API | AC-01 | P9-02 (negative matrix per role/endpoint group) | — | Planned |
+| FR-166 | API + Inspection | AC-01 | P9-02 (direct calls); P3-07 (undecorated route fails startup) | — | Planned |
+| FR-170 | Integration + Inspection | — | P8-03 (fixture sync); P10-01 (scope config) | — | Planned |
+| FR-171 | Integration | — | P8-03 (suspended → inactive, assets flagged) | — | Planned |
+| FR-172 | API | — | P8-03 (typeahead excludes inactive) | — | Planned |
+| FR-175 | E2E | — | P8-06 · P9-03 (menu per role, 403) | — | Planned |
+| FR-176 | E2E | AC-06 | P8-06 · P9-03 | — | Planned |
+| FR-177 | E2E | AC-06 | P9-03 (cross-browser persistence) | — | Planned |
+
+### 5.7 Settings, Logging Destinations, Setup, Storage (FR-180…FR-184)
+
+| Req | Method | AC | Owning suite / task | Test / evidence reference | Status |
+|---|---|---|---|---|---|
+| FR-180 #1–#5 | API/contract | AC-12 | P8-04/P8-05 (secret masking; settings take effect) | — | Planned |
+| FR-180 #6 | API/contract | — | P8-04 (last-enabled-IdP rejected; masked reads) | — | Planned |
+| FR-180 #7 | API/contract | AC-13 | P8-05 (one-per-category enforcement; archive blocked while assigned; usage display) | — | Planned |
+| FR-181 | Integration | — | P3-08 (audit rows; secrets as "changed") | — | Planned |
+| FR-182 | Contract + Integration | — | P8-04 (write-only creds; test-connection pass/fail; folder creation) | — | Planned |
+| FR-183 (guided) | E2E + Integration | — | P8-09 · P9-03 (each logging option, each SSO path; token invalid/expired/reused; redirects; provisioner idempotence; App Admin exactly once) | — | Planned |
+| FR-183 #7/#8 (automatic) | E2E + Unit + Inspection | — | P8-10 · P9-03 (pause-at-SSO/resume; completion page); policy generator unit vs. template; P10-01 (policy vs. least-privilege baseline) | — | Planned |
+| FR-184 | Integration + Inspection | — | P8-09 (verify/init/decline paths); P10-01 (schema review vs. D§5) | — | Planned |
+
+### 5.8 Security NFRs (NFR-200…NFR-207)
+
+| Req | Method | AC | Owning suite / task | Test / evidence reference | Status |
+|---|---|---|---|---|---|
+| NFR-200 | Pipeline + Inspection | AC-08 | Semgrep/ZAP/Trivy gates; P10-01 checklist | — | Planned |
+| NFR-201 | E2E | AC-04 | P9-03 (cookie attrs; URL reuse prompts login) | — | Planned |
+| NFR-202 | Integration | AC-05 | P3-04 (59-min extend / 61-min 401) | — | Planned |
+| NFR-203 | Pipeline | AC-10 | P9-05 (encryption plan assertions); smoke TLS 1.3 | — | Planned |
+| NFR-204 | Pipeline + Inspection | AC-08 | gitleaks gate; P10-01 (no AWS keys in GitHub) | — | Planned |
+| NFR-205 | Pipeline + Inspection | AC-10 | P9-05 (SG assertions); P10-01 (IAM review incl. generated policy) | — | Planned |
+| NFR-206 | Integration | — | P3-08 (audit rows; DELETE denied) | — | Planned |
+| NFR-207 | API + Inspection | — | P7-03 (View Only export omits buyer contact); P10-01 (retention config) | — | Planned |
+
+### 5.9 UX and Error-Handling NFRs (NFR-210…NFR-215)
+
+| Req | Method | AC | Owning suite / task | Test / evidence reference | Status |
+|---|---|---|---|---|---|
+| NFR-210 | Demonstration | — | P10-05 (desktop + tablet review) | — | Planned |
+| NFR-211 | E2E | — | P8-07 (axe-core, both themes) | — | Planned |
+| NFR-212 | E2E | — | P9-03 (unsaved warning; confirmations) | — | Planned |
+| NFR-213 | E2E | — | P9-03 (table interactions) | — | Planned |
+| NFR-214 (S) | Analysis + E2E | — | P10-05 (ALB p95 review); P9-03 (dashboard timing) | — | Planned |
+| NFR-215 | API + E2E + Integration | — | P0-07 (error shape, no stack traces, field errors); P0-08 · P9-03 (boundary + retry + traceId; client error logged) | — | Planned |
+
+### 5.10 Reliability, Operations, Logging NFRs (NFR-220…NFR-227)
+
+| Req | Method | AC | Owning suite / task | Test / evidence reference | Status |
+|---|---|---|---|---|---|
+| NFR-220 | Integration + Pipeline | — | P0-02 (`/readyz` 503); smoke `/healthz` | — | Planned |
+| NFR-221 | Demonstration | — | P10-03 (restore drill vs. RPO/RTO) | — | Planned |
+| NFR-222 | Demonstration + Inspection | — | P1-10 (forced task kill → alarm; alarm inventory) | — | Planned |
+| NFR-223 | Demonstration | — | P10-04 (rollback executed from runbook alone) | — | Planned |
+| NFR-224 (S) | Pipeline + Inspection | — | P9-04/P9-06 (scheduled runs; triage records) | — | Planned |
+| NFR-225 | Integration + Unit + Inspection | — | P0-07 (exception ↔ traceId correlation; redaction unit test); P1-10 (error-rate alarm config) | — | Planned |
+| NFR-226 | Integration + Inspection | — | P0-07 (latency/status/route entries; slow-request warn); P1-10 (dashboard p95 widgets) | — | Planned |
+| NFR-227 | Integration | — | P8-08 (exported once across two runs; missed-day catch-up; failure surfaces + alarm) | — | Planned |
+
+### 5.11 Infrastructure and IaC (INF-300…INF-307, IAC-400…IAC-403)
+
+| Req | Method | AC | Owning suite / task | Test / evidence reference | Status |
+|---|---|---|---|---|---|
+| INF-300 | Pipeline | — | P9-05 (DB route table: no 0.0.0.0/0) | — | Planned |
+| INF-301 | Inspection | — | Terraform review (P10-01) | — | Planned |
+| INF-302 | Pipeline | — | Smoke (TLS 1.3; HTTP 301) | — | Planned |
+| INF-303 | Inspection | — | Task-definition review (P10-01) | — | Planned |
+| INF-304 | Pipeline | AC-10 | P9-05 (`publicly_accessible=false`, encryption) | — | Planned |
+| INF-305 | Pipeline | AC-10 | P9-05 (SG rules match spec) | — | Planned |
+| INF-306 | Inspection + Integration | — | P1-07 (out-of-scope secret denied); policy review | — | Planned |
+| INF-307 | Pipeline + Integration | — | P9-05 (public-access block); unauthenticated GET 403 | — | Planned |
+| IAC-400…402 | Inspection | — | Repo/backend/tagging review (P10-01) | — | Planned |
+| IAC-403 | Pipeline | — | infra-cd required status checks | — | Planned |
+
+### 5.12 CI/CD (CI-405…CI-412)
+
+| Req | Method | AC | Owning suite / task | Test / evidence reference | Status |
+|---|---|---|---|---|---|
+| CI-405 | Pipeline | AC-08 | P0-06/P9-04 (deliberately broken control fails its gate) | — | Planned |
+| CI-410 | Pipeline | AC-09 | P2-02 (no infra run after failed app run) | — | Planned |
+| CI-411 | Pipeline | — | P9-05 (each assertion fails on a broken plan) | — | Planned |
+| CI-412 | Inspection + Pipeline | AC-08 | GitHub Secrets inventory; OIDC assumption in run logs | — | Planned |
+
+## 6. Non-Automatable Verification (Inspection / Demonstration / Analysis)
+
+These rows can never be closed by CI; they close with an **evidence artifact** linked in their matrix row:
+
+| Evidence type | Producing activity | Artifact |
+|---|---|---|
+| Security review checklist | P10-01 | Signed checklist (incl. TEC-001/002, FR-160 no-password check, NFR-207 retention, generated-policy review, temp-credential handling per D§13a) |
+| Restore drill report | P10-03 | Drill document with achieved RPO/RTO vs. targets (NFR-221) |
+| Runbook rollback exercise | P10-04 | Named executor + outcome (NFR-223) |
+| Alarm demonstrations | P1-10 | Alarm-fire screenshots/logs (NFR-222, error-rate alarm) |
+| Report visualization walkthrough | P10-05 | Reviewer sign-off (FR-136) |
+| Performance review | P10-05 | ALB p95 metrics extract at expected load (NFR-214) |
+| Pipeline evidence | P0-06/P2-02/P9-04/P9-05 | Links to specific CI runs demonstrating each gate (AC-08/09/10, CI-4xx, INF plan assertions) |
+| Setup completion record | P10-02 | Completion-page report + generated policy JSON attached to release record (FR-183 #8) |
+
+## 7. M5 Release-Record Procedure (feeds P10-05)
+
+1. At M5 entry, every **Must** row in §4 and §5 must be `Automated` or `Evidence`; any `Planned`/`In progress` row is a launch blocker. `(S)` rows may be `Descoped` only with a stakeholder decision recorded in the requirements changelog.
+2. Assemble the release record: this document (frozen at a git tag), the §6 artifacts, links to the green CI runs for the AC-08/09/10 evidence, and the prod acceptance execution results for AC-01…AC-07 plus the AC-11…AC-14 spot checks (per P10-05).
+3. The release approver signs off against §4 — all fourteen ACs with evidence — not against test counts or coverage percentages.
+
+## 8. Maintenance
+
+- Update rows in the same PR that adds/changes the covering test (reviewer-enforced).
+- When a requirements revision adds or changes a requirement, add/adjust its row in the same change that updates `requirements.md` — an unmapped requirement is a review finding.
+- Re-baseline this document's header whenever the requirements/design/tasks versions change.
