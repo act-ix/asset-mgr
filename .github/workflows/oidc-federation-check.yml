@@ -1,0 +1,35 @@
+# P1-09 AC evidence (CI-412): assuming the deploy roles via GitHub OIDC
+# must succeed from main and fail from any other ref (trust policy pins
+# the exact repo + branch sub claim). Dispatch from a non-main ref to
+# demonstrate the deny. No AWS keys anywhere — OIDC -> STS only.
+name: oidc-federation-check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  assume-roles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Assume gha-app-push via OIDC
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::104322895649:role/gha-app-push
+          aws-region: us-east-1
+
+      - name: Verify identity (app-push)
+        run: aws sts get-caller-identity --query 'Arn' --output text
+
+      - name: Assume gha-infra-apply via OIDC
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::104322895649:role/gha-infra-apply
+          aws-region: us-east-1
+
+      - name: Verify identity (infra-apply)
+        run: aws sts get-caller-identity --query 'Arn' --output text
