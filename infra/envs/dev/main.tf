@@ -74,8 +74,18 @@ module "alb" {
   alb_sg_id         = module.security_groups.alb_sg_id
 }
 
+module "attachments" {
+  source = "../../modules/attachments-bucket"
+
+  name_prefix = "asset-mgr-dev"
+}
+
 output "vpc_id" {
   value = module.network.vpc_id
+}
+
+output "attachments_bucket" {
+  value = module.attachments.bucket_name
 }
 
 output "app_url" {
