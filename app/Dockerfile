@@ -1,9 +1,9 @@
 # Multi-stage build per D§14 / NFR-200: node:24-alpine build stage,
 # distroless nodejs24 runtime (no shell, no package manager), non-root user.
-# Runtime base is the debian13 variant (current Debian stable per TEC-003):
-# the debian12 image named in D§14 ships libssl3 with 6 unpatched
-# HIGH/CRITICAL OpenSSL CVEs; debian13 scans clean (P0-06 evidence).
-# D§14 wording sync raised as a doc change request 2026-07-17.
+# Runtime base is debian13 per D§14 (stakeholder-approved change, 2026-07-17):
+# the original debian12 base shipped libssl3 with 6 unpatched HIGH/CRITICAL
+# OpenSSL CVEs; debian13 scans clean (P0-06 evidence) and is current Debian
+# stable per TEC-003.
 # Read-only rootfs + /tmp tmpfs are enforced at runtime (compose / ECS task).
 
 # ---- Build stage -----------------------------------------------------------

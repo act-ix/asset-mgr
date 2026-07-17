@@ -6,7 +6,7 @@
 **Supersedes:** v1.3 (based on Requirements v1.6)
 **Audience:** Development team, DevOps, security reviewer
 
-**Revision summary (v1.3 → v1.4):** rebases the design on Requirements v1.7 (stack modernization, TEC-003). Version updates only — no architectural, schema-shape, or API changes: backend **Node.js 24 LTS + NestJS 11**; ORM **Prisma 7** (pure-TypeScript engine, `@prisma/adapter-pg` driver adapter, `moduleFormat` pinned for the NestJS CJS build); database **PostgreSQL 18 on RDS** (§5.1, §15.3 — note native `uuidv7()` is now available and used for UUID PK defaults); frontend **React 19 + Vite (latest stable) + Tailwind CSS 4**; validation **zod 4**; container images `node:24-alpine` build → distroless `nodejs24-debian12` runtime (§14); Terraform floor **≥ 1.12** (§16); integration suite runs against a Postgres 18 container (§19). Changelog in §25.
+**Revision summary (v1.3 → v1.4):** rebases the design on Requirements v1.7 (stack modernization, TEC-003). Version updates only — no architectural, schema-shape, or API changes: backend **Node.js 24 LTS + NestJS 11**; ORM **Prisma 7** (pure-TypeScript engine, `@prisma/adapter-pg` driver adapter, `moduleFormat` pinned for the NestJS CJS build); database **PostgreSQL 18 on RDS** (§5.1, §15.3 — note native `uuidv7()` is now available and used for UUID PK defaults); frontend **React 19 + Vite (latest stable) + Tailwind CSS 4**; validation **zod 4**; container images `node:24-alpine` build → distroless `nodejs24-debian13` runtime (§14; debian13 approved 2026-07-17, see §25); Terraform floor **≥ 1.12** (§16); integration suite runs against a Postgres 18 container (§19). Changelog in §25.
 
 **Revision summary (v1.2 → v1.3):** rebases the design on Requirements v1.6 (FinOps). Additions: `depreciation_schedules` table with a one-per-category assignment table and a nullable per-asset schedule FK (§5.1); effective-schedule resolution — asset → category → global — implemented as a single SQL join/COALESCE pattern feeding the existing depreciation expression (new §5.5), used by all live views and by the FR-155 freeze; schedule CRUD/assignment/bulk-apply endpoints and horizon parameters on the depreciation report (§6.2); the Depreciation Schedules settings section (§13); fixed-horizon (3/6/12/18/24/36-month) projection design in the report query (§6.2 note); test-scope extensions for AC-13/AC-14 (§19). Changelog in §24.
 
@@ -731,7 +731,7 @@ The shared `DataTable` component (TanStack Table) provides column sorting, filte
   ```
   Vite production builds emit no inline scripts, so no nonces/`unsafe-inline` are needed. `connect-src` includes the S3 bucket origin for direct uploads.
 - **XSS:** React output encoding; `dangerouslySetInnerHTML` banned via ESLint rule (`react/no-danger`); no rich-text fields in v1 (notes render as plain text).
-- **Container hardening:** multi-stage build (`node:24-alpine` build → `gcr.io/distroless/nodejs24-debian12` runtime), non-root `USER`, read-only root filesystem with a tmpfs mount for `/tmp`, no shell in the runtime image.
+- **Container hardening:** multi-stage build (`node:24-alpine` build → `gcr.io/distroless/nodejs24-debian13` runtime), non-root `USER`, read-only root filesystem with a tmpfs mount for `/tmp`, no shell in the runtime image. *(Runtime base moved from debian12 to debian13 by stakeholder-approved change request, 2026-07-17 — see §25.)*
 - **Rate limiting:** `@nestjs/throttler` — 300 req/min per session globally; 10 req/min on auth endpoints.
 - **Data at rest:** RDS (KMS), S3 (SSE-KMS), Secrets Manager (KMS), CloudWatch Logs (KMS) — all with a customer-managed key.
 - **DB transport:** Prisma connection string with `sslmode=verify-full` and the RDS CA bundle baked into the image; `rds.force_ssl=1` parameter group.
@@ -997,7 +997,7 @@ Rebase on Requirements v1.7 (stack modernization — see its §22). Version upda
 3. **§3 diagram** — Postgres 16 → 18.
 4. **§5.1** — schema targets **PostgreSQL 18**; UUID PK default changes from `gen_random_uuid()` to native **`uuidv7()`** (time-ordered UUIDs → sequential index locality; PostgreSQL 18 feature). No column, constraint, or table changes.
 5. **§11.1** — router is **React Router** in library mode, latest stable per TEC-003 (v8 at scaffold; route table unchanged).
-6. **§14** — container images: `node:24-alpine` build stage → `gcr.io/distroless/nodejs24-debian12` runtime.
+6. **§14** — container images: `node:24-alpine` build stage → `gcr.io/distroless/nodejs24-debian13` runtime. *(Originally specified as debian12; changed to debian13 by stakeholder-approved change request, 2026-07-17: at P0-06 scaffold time the debian12 base shipped `libssl3` 3.0.18 with 6 unpatched HIGH/CRITICAL OpenSSL CVEs — incl. CVE-2026-31789, CRITICAL — failing the CI image-scan gate, while the debian13 base scanned clean. debian13 is current Debian stable, consistent with TEC-003.)*
 7. **§15.3** — RDS engine version PostgreSQL 18 (`db.t4g.micro` and all other parameters unchanged).
 8. **§19** — integration suite runs against a **Postgres 18** service container.
 9. All PostgreSQL-specific mechanisms the design depends on (CITEXT, partial/expression indexes, advisory locks, `ON CONFLICT` dedupe, `connect-pg-simple` sessions) are unchanged in PostgreSQL 18.
