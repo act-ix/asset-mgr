@@ -42,9 +42,9 @@ Variance: agent delivery cost (tokens + AWS) vs. human-labor baseline, with note
 |---|---|---|
 | Engineer-days | 126.5 | 8.5 baseline-days delivered (Phase 0) in ~3.2 h agent wall-clock |
 | Human-equivalent cost | **$202,400** | $13,600 of baseline delivered |
-| Input tokens | — | ~560,000 (agent estimate; pending dashboard reconciliation) |
-| Output tokens | — | ~64,000 (agent estimate; pending dashboard reconciliation) |
-| Agent token cost | — | ~$6.30 (estimate) |
+| Input tokens | — | ~5.75 M cache-write + ~1.21 M fresh + ~124.1 M cache-read (dashboard actuals, whole project incl. pre-dev docs/guardrails) |
+| Output tokens | — | ~919,000 (dashboard actuals, whole project) |
+| Agent token cost | — | ~$76 whole project / ~$66 Phase-0 window (Sonnet-class proxy rates; see reconciliation note) |
 | AWS spend | — | $0.00 (no AWS resources yet; CI on GitHub free tier) |
 
 ## Phase cost reports
@@ -64,6 +64,8 @@ Variance: agent delivery cost (tokens + AWS) vs. human-labor baseline, with note
 | **PHASE TOTAL** | **$13,600** | **~560,000** | **~64,000** | **~$6.30** | **$0** |
 
 **Variance:** agent delivery cost ≈ **$6.30** vs. a **$13,600** human-labor baseline (~0.05% of baseline) at ~3.2 h wall-clock vs. 8.5 estimated engineer-days. Token figures are agent estimates — **stakeholder action: reconcile against the Cursor usage dashboard** and correct rows if needed. No AWS spend this phase (first AWS resources arrive in Phase 1; activate the `Project = asset-mgr` cost-allocation tag before the Phase 1 apply). Notable overheads absorbed in wall-clock: Docker Desktop WSL-integration outages (P0-04) and three CI iteration loops (P0-06: DS-0002, debian12 CVEs, gitleaks cross-branch scoping).
+
+**Reconciliation (2026-07-17, from stakeholder's Cursor dashboard export):** the original per-task estimates counted only fresh context, not prompt-cache traffic, and understated real usage badly. Dashboard actuals for the Phase-0 window (all 2026-07-17 UTC requests — includes P0 prep, readiness review, and Docker-outage retries alongside P0-01…P0-08): **~4.71 M cache-write input, ~1.21 M fresh input, ~109.9 M cache-read, ~760 k output** across 55 requests ≈ **$66** at Sonnet-class proxy rates (cache-write $3.75/M, input $3/M, cache-read $0.30/M, output $15/M — correct against Fable's actual billed rate). Whole project to date (incl. 07-14…16 docs/guardrails work): ~5.75 M cache-write, ~1.21 M fresh, ~124.1 M cache-read, ~919 k output ≈ **$76**. Cache reads dominate cost (~50% of spend) — long sessions re-read the whole context every request. Method fix going forward: per-task rows record fresh input/output as before, but token-cost estimates must add the cache-read share (rule of thumb: ~3–5× the fresh-token cost for long sessions) and phase reports reconcile against the dashboard rather than treating estimates as authoritative. Even at $66, Phase 0 delivery cost ≈ **0.5%** of the $13,600 human-labor baseline.
 
 ## Scheduled re-evaluations
 
