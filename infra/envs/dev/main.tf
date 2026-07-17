@@ -50,8 +50,21 @@ module "secrets" {
   recovery_window_days = 0
 }
 
+module "rds" {
+  source = "../../modules/rds"
+
+  name_prefix               = "asset-mgr-dev"
+  db_subnet_ids             = module.network.db_subnet_ids
+  db_sg_id                  = module.security_groups.db_sg_id
+  master_secret_kms_key_arn = module.secrets.secrets_kms_key_arn
+}
+
 output "vpc_id" {
   value = module.network.vpc_id
+}
+
+output "db_endpoint" {
+  value = module.rds.endpoint
 }
 
 output "nat_public_ip" {
