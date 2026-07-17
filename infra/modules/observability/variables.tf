@@ -19,9 +19,20 @@ variable "secrets_kms_key_arn" {
   type        = string
 }
 
+variable "secrets_prefix" {
+  description = "Secrets Manager name prefix (e.g. asset-mgr/dev)"
+  type        = string
+}
+
 variable "app_log_group_name" {
   description = "Application log group (P1-07)"
   type        = string
+}
+
+variable "log_prefix" {
+  description = "CloudWatch log-group prefix (matches the ECS module's)"
+  type        = string
+  default     = "/ecs/asset-mgmt"
 }
 
 variable "alb_arn_suffix" {

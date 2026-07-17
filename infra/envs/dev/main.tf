@@ -1,5 +1,7 @@
-# Dev environment root (D§16). Modules attach here as Phase 1 progresses:
-# network (P1-02), security groups (P1-03), ALB/ACM (P1-04), RDS (P1-05), etc.
+# Dev environment root (P1-11, D§16). Env-differing values live in the
+# locals block below rather than tfvars: the repo treats *.tfvars as
+# secret-bearing (gitignored + write-guarded), so committed env config
+# is expressed here — non-secret values only (NFR-204).
 
 provider "aws" {
   region = var.region
@@ -97,9 +99,14 @@ module "ecs" {
   db_name                   = module.rds.db_name
   secrets_kms_key_arn       = module.secrets.secrets_kms_key_arn
   secret_arn_prefix         = module.secrets.secret_arn_prefix
+  secrets_prefix            = "asset-mgr/dev" # checkov:skip=CKV_SECRET_6 not a secret — Secrets Manager name prefix
 
   attachments_bucket_arn  = module.attachments.bucket_arn
   attachments_kms_key_arn = module.attachments.kms_key_arn
+
+  # D§18's canonical /ecs/asset-mgmt/* names belong to prod; dev is
+  # suffixed because both envs share one account (P1-11).
+  log_prefix = "/ecs/asset-mgmt-dev"
 }
 
 module "observability" {
@@ -112,7 +119,9 @@ module "observability" {
 
   logs_kms_key_arn    = module.ecs.logs_kms_key_arn
   secrets_kms_key_arn = module.secrets.secrets_kms_key_arn
+  secrets_prefix      = "asset-mgr/dev" # checkov:skip=CKV_SECRET_6 not a secret — Secrets Manager name prefix
   app_log_group_name  = module.ecs.app_log_group_name
+  log_prefix          = "/ecs/asset-mgmt-dev"
 
   alb_arn_suffix          = module.alb.alb_arn_suffix
   target_group_arn_suffix = module.alb.target_group_arn_suffix

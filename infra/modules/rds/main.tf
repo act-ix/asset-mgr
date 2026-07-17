@@ -83,6 +83,10 @@ resource "aws_db_parameter_group" "this" {
   parameter {
     name  = "rds.force_ssl"
     value = "1"
+
+    # Static parameter: RDS only applies it at reboot. Declaring the
+    # apply_method removes the perpetual in-place diff.
+    apply_method = "pending-reboot"
   }
 }
 

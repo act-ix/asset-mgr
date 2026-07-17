@@ -96,7 +96,7 @@ data "aws_iam_policy_document" "logs_key" {
     condition {
       test     = "ArnLike"
       variable = "kms:EncryptionContext:aws:logs:arn"
-      values   = ["arn:aws:logs:${local.region}:${local.account_id}:log-group:/ecs/asset-mgmt/*"]
+      values   = ["arn:aws:logs:${local.region}:${local.account_id}:log-group:${var.log_prefix}/*"]
     }
   }
 }
@@ -104,7 +104,7 @@ data "aws_iam_policy_document" "logs_key" {
 # D§14: CloudWatch Logs CMK. Shared by the /ecs/asset-mgmt/* groups
 # (the P1-10 audit group reuses it via the logs_kms_key_arn output).
 resource "aws_kms_key" "logs" {
-  description         = "${var.name_prefix} /ecs/asset-mgmt/* log-group encryption"
+  description         = "${var.name_prefix} ${var.log_prefix}/* log-group encryption"
   enable_key_rotation = true
   policy              = data.aws_iam_policy_document.logs_key.json
 }
@@ -116,7 +116,7 @@ resource "aws_kms_alias" "logs" {
 
 resource "aws_cloudwatch_log_group" "app" {
   #checkov:skip=CKV_AWS_338:App-group retention is settings-driven, default 90 d (FR-182 #5); only the audit group is fixed at 1 yr (P1-10)
-  name              = "/ecs/asset-mgmt/app"
+  name              = "${var.log_prefix}/app"
   retention_in_days = var.app_log_retention_days
   kms_key_id        = aws_kms_key.logs.arn
 
@@ -271,14 +271,14 @@ data "aws_iam_policy_document" "task" {
       "logs:PutRetentionPolicy",
       "logs:DescribeLogGroups",
     ]
-    resources = ["arn:aws:logs:${local.region}:${local.account_id}:log-group:/ecs/asset-mgmt/*"]
+    resources = ["arn:aws:logs:${local.region}:${local.account_id}:log-group:${var.log_prefix}/*"]
   }
 
   # Log export job reads events (FR-182/NFR-227).
   statement {
     sid       = "LogExportRead"
     actions   = ["logs:GetLogEvents", "logs:FilterLogEvents"]
-    resources = ["arn:aws:logs:${local.region}:${local.account_id}:log-group:/ecs/asset-mgmt/*:*"]
+    resources = ["arn:aws:logs:${local.region}:${local.account_id}:log-group:${var.log_prefix}/*:*"]
   }
 
   # ECS Exec transport (IAM-gated debugging).
@@ -348,7 +348,7 @@ resource "aws_ecs_task_definition" "app" {
         { name = "DB_HOST", value = var.db_host },
         { name = "DB_PORT", value = tostring(var.db_port) },
         { name = "DB_NAME", value = var.db_name },
-        { name = "SECRETS_PREFIX", value = "asset-mgr/dev" },
+        { name = "SECRETS_PREFIX", value = var.secrets_prefix },
       ]
 
       secrets = [

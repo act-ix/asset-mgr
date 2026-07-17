@@ -90,6 +90,7 @@ data "aws_ami" "fck_nat" {
 }
 
 resource "aws_security_group" "nat" {
+  #checkov:skip=CKV_AWS_382:A NAT instance forwards arbitrary VPC egress by design (INF-301 as amended); app-tier egress is constrained by app-sg
   count = local.use_nat_instance ? 1 : 0
 
   name        = "${var.name_prefix}-nat-sg"

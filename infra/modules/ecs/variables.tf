@@ -73,12 +73,23 @@ variable "secret_arn_prefix" {
   type        = string
 }
 
+variable "secrets_prefix" {
+  description = "Secrets Manager name prefix the app reads at runtime (e.g. asset-mgr/dev)"
+  type        = string
+}
+
 variable "attachments_bucket_arn" {
   type = string
 }
 
 variable "attachments_kms_key_arn" {
   type = string
+}
+
+variable "log_prefix" {
+  description = "CloudWatch log-group prefix (D§18 names prod /ecs/asset-mgmt; other envs suffix it to avoid same-account collisions)"
+  type        = string
+  default     = "/ecs/asset-mgmt"
 }
 
 variable "app_log_retention_days" {

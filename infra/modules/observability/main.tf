@@ -25,7 +25,7 @@ data "aws_region" "current" {}
 resource "aws_cloudwatch_log_group" "audit" {
   # The 365-day retention is a hard requirement (audit group is never
   # settings-driven); no ignore_changes here — drift must be corrected.
-  name              = "/ecs/asset-mgmt/audit"
+  name              = "${var.log_prefix}/audit"
   retention_in_days = 365
   kms_key_id        = var.logs_kms_key_arn
 
@@ -45,7 +45,7 @@ resource "random_password" "setup_token" {
 
 resource "aws_secretsmanager_secret" "setup_token" {
   #checkov:skip=CKV2_AWS_57:One-time bootstrap token, deleted by the app at setup completion — rotation does not apply
-  name                    = "asset-mgr/dev/setup-token"
+  name                    = "${var.secrets_prefix}/setup-token"
   description             = "One-time setup-wizard token (FR-183). Deleted by the app when setup completes."
   kms_key_id              = var.secrets_kms_key_arn
   recovery_window_in_days = 0
