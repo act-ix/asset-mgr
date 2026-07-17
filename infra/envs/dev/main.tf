@@ -31,6 +31,16 @@ module "network" {
   nat_type = "instance"
 }
 
+module "security_groups" {
+  source = "../../modules/security-groups"
+
+  name_prefix = "asset-mgr-dev"
+  vpc_id      = module.network.vpc_id
+
+  # Dev has no interface endpoints (D§22 item 3), so no vpce-sg.
+  create_vpce_sg = false
+}
+
 output "vpc_id" {
   value = module.network.vpc_id
 }
