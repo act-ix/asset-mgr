@@ -27,6 +27,10 @@ RUN npm ci --omit=dev --ignore-scripts
 FROM gcr.io/distroless/nodejs24-debian12:nonroot
 WORKDIR /app
 ENV NODE_ENV=production
+# The :nonroot tag already defaults to uid 65532; declared explicitly so the
+# non-root guarantee is visible in the Dockerfile itself (NFR-200; Trivy
+# DS-0002 / Semgrep missing-user check).
+USER nonroot
 
 COPY --from=build /build/node_modules ./node_modules
 COPY --from=build /build/dist ./dist
