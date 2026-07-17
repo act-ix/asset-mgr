@@ -2,6 +2,7 @@ import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'node:path';
+import { ClientErrorsModule } from './client-errors/client-errors.module';
 import { ProblemDetailsFilter } from './common/errors/problem-details.filter';
 import { LatencyInterceptor } from './common/observability/latency.interceptor';
 import { TraceMiddleware } from './common/tracing/trace.middleware';
@@ -18,6 +19,7 @@ import { PrismaModule } from './prisma/prisma.module';
     }),
     PrismaModule,
     HealthModule,
+    ClientErrorsModule,
   ],
   providers: [
     // Global error contract + request observability (P0-07, NFR-215/225/226).

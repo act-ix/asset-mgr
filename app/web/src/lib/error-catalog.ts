@@ -1,0 +1,23 @@
+/**
+ * Error-message catalog (NFR-215, D§11.6): maps the backend's registered
+ * problem-details `type` slugs to actionable user-facing messages. Must stay
+ * in sync with PROBLEM_TYPES in app/src/common/errors/problem.ts — add
+ * entries in the same change. Unknown types fall back to a generic message
+ * plus traceId.
+ */
+const CATALOG: Record<string, string> = {
+  'request/validation-failed': 'Some fields need attention. Please review the highlighted values.',
+  'request/unknown-params': 'The request contained unsupported parameters.',
+  'resource/not-found': 'The item you were looking for could not be found.',
+  'auth/unauthorized': 'Your session has expired. Please sign in again.',
+  'auth/forbidden': 'You do not have permission to perform this action.',
+  'asset/duplicate-serial': 'An asset with this serial number already exists.',
+  'asset/invalid-transition': 'This status change is not allowed from the current state.',
+  'attachment/type-not-allowed': 'This file type is not allowed.',
+  'decommission/read-only': 'Decommissioned assets are read-only.',
+  'internal/unexpected': 'Something went wrong on our side. Please try again.',
+};
+
+export function messageForProblemType(type: string): string {
+  return CATALOG[type] ?? CATALOG['internal/unexpected'];
+}

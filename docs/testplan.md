@@ -203,7 +203,7 @@ This document provides the **inverse view** the other baselines do not: for ever
 | NFR-212 | E2E | — | P9-03 (unsaved warning; confirmations) | — | Planned |
 | NFR-213 | E2E | — | P9-03 (table interactions) | — | Planned |
 | NFR-214 (S) | Analysis + E2E | — | P10-05 (ALB p95 review); P9-03 (dashboard timing) | — | Planned |
-| NFR-215 | API + E2E + Integration | — | P0-07 (error shape, no stack traces, field errors); P0-08 · P9-03 (boundary + retry + traceId; client error logged) | `app/src/common/errors/problem-details.contract.spec.ts` (400 + field errors, 500 problem body, no stack/detail leak, x-trace-id header) | Partial (P0-07 done 2026-07-17; P0-08/P9-03 pending) |
+| NFR-215 | API + E2E + Integration | — | P0-07 (error shape, no stack traces, field errors); P0-08 · P9-03 (boundary + retry + traceId; client error logged) | `app/src/common/errors/problem-details.contract.spec.ts` (400 + field errors, 500 problem body, no stack/detail leak, x-trace-id header) · `app/web/src/app/route-error-boundary.spec.tsx` (injected failure → boundary + Retry + traceId, report posted) · `app/src/client-errors/client-errors.controller.spec.ts` (warn log carries reported traceId; strict schema; rate-limit cap) | Partial (P0-07/P0-08 done 2026-07-17; P9-03 E2E pending) |
 
 ### 5.10 Reliability, Operations, Logging NFRs (NFR-220…NFR-227)
 
