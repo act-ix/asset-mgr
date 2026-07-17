@@ -17,7 +17,7 @@
 
 # Terraform working directories (providers, modules); lock files ARE committed
 **/.terraform/
-tfplan
+tfplan*
 *.tfplan
 
 # Dependencies and build output
