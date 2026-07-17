@@ -40,16 +40,30 @@ Variance: agent delivery cost (tokens + AWS) vs. human-labor baseline, with note
 
 | Metric | Baseline (all 77 tasks) | Actual to date |
 |---|---|---|
-| Engineer-days | 126.5 | — |
-| Human-equivalent cost | **$202,400** | — |
-| Input tokens | — | 0 (pre-development) |
-| Output tokens | — | 0 (pre-development) |
-| Agent token cost | — | $0.00 (pre-development) |
-| AWS spend | — | $0.00 (no resources yet) |
+| Engineer-days | 126.5 | 8.5 baseline-days delivered (Phase 0) in ~3.2 h agent wall-clock |
+| Human-equivalent cost | **$202,400** | $13,600 of baseline delivered |
+| Input tokens | — | ~560,000 (agent estimate; pending dashboard reconciliation) |
+| Output tokens | — | ~64,000 (agent estimate; pending dashboard reconciliation) |
+| Agent token cost | — | ~$6.30 (estimate) |
+| AWS spend | — | $0.00 (no AWS resources yet; CI on GitHub free tier) |
 
 ## Phase cost reports
 
-*(Appended at each phase end per the update protocol. None yet — development has not started.)*
+### Phase 0 Cost Report — 2026-07-17
+
+| Task | Human labor baseline | Input tokens | Output tokens | Token cost | AWS cost |
+|---|---|---|---|---|---|
+| P0-01 | $800 | ~35,000 | ~2,000 | ~$0.25 | — |
+| P0-02 | $1,600 | ~70,000 | ~7,000 | ~$0.70 | — |
+| P0-03 | $1,600 | ~90,000 | ~10,000 | ~$1.00 | — |
+| P0-04 | $1,600 | ~60,000 | ~6,000 | ~$0.65 | — |
+| P0-05 | $800 | ~55,000 | ~6,000 | ~$0.60 | — |
+| P0-06 | $2,400 | ~120,000 | ~14,000 | ~$1.40 | $0 (GH Actions free tier) |
+| P0-07 | $3,200 | ~70,000 | ~10,000 | ~$0.90 | — |
+| P0-08 | $1,600 | ~60,000 | ~9,000 | ~$0.80 | — |
+| **PHASE TOTAL** | **$13,600** | **~560,000** | **~64,000** | **~$6.30** | **$0** |
+
+**Variance:** agent delivery cost ≈ **$6.30** vs. a **$13,600** human-labor baseline (~0.05% of baseline) at ~3.2 h wall-clock vs. 8.5 estimated engineer-days. Token figures are agent estimates — **stakeholder action: reconcile against the Cursor usage dashboard** and correct rows if needed. No AWS spend this phase (first AWS resources arrive in Phase 1; activate the `Project = asset-mgr` cost-allocation tag before the Phase 1 apply). Notable overheads absorbed in wall-clock: Docker Desktop WSL-integration outages (P0-04) and three CI iteration loops (P0-06: DS-0002, debian12 CVEs, gitleaks cross-branch scoping).
 
 ## Scheduled re-evaluations
 
