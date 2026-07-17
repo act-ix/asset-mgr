@@ -41,6 +41,15 @@ module "security_groups" {
   create_vpce_sg = false
 }
 
+module "secrets" {
+  source = "../../modules/secrets-manager"
+
+  name_prefix = "asset-mgr/dev"
+
+  # Dev: immediate deletion so environment teardown/recreate cycles work.
+  recovery_window_days = 0
+}
+
 output "vpc_id" {
   value = module.network.vpc_id
 }

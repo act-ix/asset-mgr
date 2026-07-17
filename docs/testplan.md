@@ -189,7 +189,7 @@ This document provides the **inverse view** the other baselines do not: for ever
 | NFR-201 | E2E | AC-04 | P9-03 (cookie attrs; URL reuse prompts login) | — | Planned |
 | NFR-202 | Integration | AC-05 | P3-04 (59-min extend / 61-min 401) | — | Planned |
 | NFR-203 | Pipeline | AC-10 | P9-05 (encryption plan assertions); smoke TLS 1.3 | — | Planned |
-| NFR-204 | Pipeline + Inspection | AC-08 | gitleaks gate; P10-01 (no AWS keys in GitHub) | — | Planned |
+| NFR-204 | Pipeline + Inspection | AC-08 | gitleaks gate; P10-01 (no AWS keys in GitHub) | Interim (P1-06, 2026-07-17): 8 empty shells under `asset-mgr/dev/*` w/ dedicated CMK; `describe-secret` shows zero versions on all; plan output contains no `secret_string`; DB credential deferred to RDS-managed (P1-05) so no value in TF code/plan/state | Partial |
 | NFR-205 | Pipeline + Inspection | AC-10 | P9-05 (SG assertions); P10-01 (IAM review incl. generated policy) | — | Planned |
 | NFR-206 | Integration | — | P3-08 (audit rows; DELETE denied) | — | Planned |
 | NFR-207 | API + Inspection | — | P7-03 (View Only export omits buyer contact); P10-01 (retention config) | — | Planned |
