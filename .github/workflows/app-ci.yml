@@ -58,7 +58,9 @@ jobs:
       - name: gitleaks (full history)
         run: |
           curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar -xz gitleaks
-          ./gitleaks git --redact --no-banner --exit-code 1 .
+          # -v prints redacted finding details (rule, file, commit) so a red
+          # run is diagnosable from the log alone.
+          ./gitleaks git -v --redact --no-banner --exit-code 1 .
 
   deps:
     runs-on: ubuntu-latest
