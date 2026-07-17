@@ -62,7 +62,7 @@ Variance: agent delivery cost (tokens + AWS) vs. human-labor baseline, with note
 | Task | Description | Est. days | Human-equiv cost | Agent wall-clock | Model(s) | Input tokens | Output tokens | Token cost | AWS cost delta | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | P0-01 | Create repositories and branch protection | 0.5 | $800 | 0.2 h | Fable 5 | ~35,000 | ~2,000 | ~$0.25 | — | Done 2026-07-17 | Repo existed (initial commit 2026-07-16); this task added the monorepo layout (`app/`, `infra/`, `.github/workflows/` + test dirs). Branch-protection AC **waived** per AGENTS.md §2 temporary single-agent mode (stakeholder-approved); restore before parallel agents. GitHub Free/private cannot enforce protection — plan upgrade or public repo at that point |
-| P0-02 | Scaffold backend | 1 | $1,600 | | | | | | | Planned | |
+| P0-02 | Scaffold backend | 1 | $1,600 | 0.3 h | Fable 5 | ~70,000 | ~7,000 | ~$0.70 | — | Done 2026-07-17 | NestJS 11.1 + TS strict; D§4.1 module skeleton (15 dirs); Prisma 7.8 initialized (schema + adapter-pg wiring, models land P4-01); AC verified live: healthz 200, readyz 503 without DB. Jest/ESLint configs arrive with P0-05 per plan |
 | P0-03 | Scaffold frontend | 1 | $1,600 | | | | | | | Planned | |
 | P0-04 | Dockerfile and local compose | 1 | $1,600 | | | | | | | Planned | |
 | P0-05 | Lint/format/test baseline | 0.5 | $800 | | | | | | | Planned | |

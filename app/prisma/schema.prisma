@@ -1,0 +1,15 @@
+// Prisma 7 — pure-TypeScript engine with the pg driver adapter (TEC-002).
+// Models land with P4-01 (Design §5.1 is the authoritative schema); this
+// file establishes the datasource and generator so `prisma generate` and
+// the migration workflow are wired from day one.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
