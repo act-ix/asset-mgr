@@ -1,0 +1,142 @@
+# Application pipeline v1 (P0-06, CI-405).
+# Jobs: lint-sast -> deps -> unit -> build -> image-scan; publish stubbed
+# (ECR push lands with the deploy pipeline in Phase 2, CI-406).
+name: app-ci
+
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/app-ci.yml']
+  pull_request:
+    paths: ['app/**', '.github/workflows/app-ci.yml']
+
+concurrency:
+  group: app-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GITLEAKS_VERSION: 8.30.1
+  TRIVY_VERSION: 0.72.0
+
+jobs:
+  lint-sast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history for gitleaks
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            app/web/package-lock.json
+      - name: Install dependencies
+        run: |
+          npm --prefix app ci --ignore-scripts
+          npm --prefix app/web ci --ignore-scripts
+      - name: ESLint (backend + web, react/no-danger enforced)
+        run: |
+          npm --prefix app run lint
+          npm --prefix app/web run lint
+      - name: TypeScript strict (backend + web)
+        run: |
+          npm --prefix app run typecheck
+          npm --prefix app/web run typecheck
+      - name: Prettier check
+        run: npm --prefix app run format:check
+      - name: Semgrep (p/owasp-top-ten + p/typescript)
+        run: |
+          pipx install semgrep
+          semgrep scan --config p/owasp-top-ten --config p/typescript \
+            --error --metrics=off app/
+      - name: gitleaks (full history)
+        run: |
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar -xz gitleaks
+          ./gitleaks git --redact --no-banner --exit-code 1 .
+
+  deps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: npm audit (production deps, high+)
+        run: |
+          npm --prefix app audit --omit=dev --audit-level=high
+          npm --prefix app/web audit --omit=dev --audit-level=high
+      - name: Install Trivy
+        run: curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin "v${TRIVY_VERSION}"
+      - name: Trivy filesystem scan (HIGH/CRITICAL)
+        run: trivy fs --scanners vuln,misconfig --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed app/
+
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            app/web/package-lock.json
+      - name: Install dependencies
+        run: |
+          npm --prefix app ci --ignore-scripts
+          npm --prefix app/web ci --ignore-scripts
+      - name: Backend unit tests (Jest, coverage)
+        run: npm --prefix app run test:cov
+      - name: Web unit tests (Vitest)
+        run: npm --prefix app/web run test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: app/coverage
+          retention-days: 14
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [lint-sast, deps, unit]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image (node:24-alpine -> distroless nodejs24)
+        run: docker build -t asset-mgr-app:ci app/
+      - name: Save image for scan job
+        run: docker save asset-mgr-app:ci -o /tmp/asset-mgr-app.tar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-image
+          path: /tmp/asset-mgr-app.tar
+          retention-days: 3
+
+  image-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [build]
+    steps:
+      - name: Install Trivy
+        run: curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin "v${TRIVY_VERSION}"
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-image
+          path: /tmp
+      - name: Trivy image scan (HIGH/CRITICAL)
+        run: trivy image --input /tmp/asset-mgr-app.tar --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed
+
+  publish:
+    # Stub (P0-06): the real ECR push + deploy hand-off lands in Phase 2
+    # (CI-406/CI-410); requires OIDC -> STS, never long-lived AWS keys (CI-412).
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [image-scan]
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Publish stub
+        run: echo "publish stub — ECR push arrives with P2 (CI-406, OIDC per CI-412)"
