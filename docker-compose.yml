@@ -1,0 +1,41 @@
+# Local development stack (P0-04): app + PostgreSQL 18.
+# This stack is local-ephemeral by policy (AGENTS.md §9): `docker compose
+# down -v` is always safe here.
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app # local-only credential; AWS envs use Secrets Manager (NFR-204)
+      POSTGRES_DB: assetmgr
+    ports:
+      - '5432:5432'
+    volumes:
+      # Postgres 18+ images expect the mount at /var/lib/postgresql (data
+      # lives in a version subdirectory, enabling pg_upgrade --link).
+      - dbdata:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U app -d assetmgr']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: ./app
+    ports:
+      - '3000:3000'
+    environment:
+      DATABASE_URL: postgresql://app:app@db:5432/assetmgr
+      PORT: '3000'
+    depends_on:
+      db:
+        condition: service_healthy
+    # Container hardening mirrors the ECS task definition (D§14):
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  dbdata:
