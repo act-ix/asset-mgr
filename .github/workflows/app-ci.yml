@@ -59,8 +59,10 @@ jobs:
         run: |
           curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar -xz gitleaks
           # -v prints redacted finding details (rule, file, commit) so a red
-          # run is diagnosable from the log alone.
-          ./gitleaks git -v --redact --no-banner --exit-code 1 .
+          # run is diagnosable from the log alone. Scan is scoped to history
+          # reachable from HEAD: fetch-depth 0 pulls all remote branches, and
+          # an unscoped scan would flag commits from unrelated branches.
+          ./gitleaks git -v --redact --no-banner --exit-code 1 --log-opts=HEAD .
 
   deps:
     runs-on: ubuntu-latest
