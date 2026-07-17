@@ -1,5 +1,8 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
-import { Pool } from 'pg';
+import { Pool, QueryResult } from 'pg';
+import { logger } from '../common/logging/logger';
+
+const SLOW_QUERY_MS = 500; // NFR-226: warn on queries over 500 ms
 
 /**
  * Database access service. Wraps a pg Pool now; the Prisma 7 client
@@ -15,9 +18,23 @@ export class PrismaService implements OnModuleDestroy {
     connectionTimeoutMillis: 2000,
   });
 
+  /** All SQL goes through here so slow queries are warn-logged (NFR-226).
+   *  Values are always parameterized — never interpolated (NFR-200). */
+  async query(text: string, values: unknown[] = []): Promise<QueryResult> {
+    const started = process.hrtime.bigint();
+    try {
+      return await this.pool.query(text, values);
+    } finally {
+      const ms = Number(process.hrtime.bigint() - started) / 1e6;
+      if (ms > SLOW_QUERY_MS) {
+        logger.warn({ query: text, ms: Math.round(ms * 100) / 100 }, 'slow_query');
+      }
+    }
+  }
+
   async isReady(): Promise<boolean> {
     try {
-      await this.pool.query('SELECT 1');
+      await this.query('SELECT 1');
       return true;
     } catch {
       return false;

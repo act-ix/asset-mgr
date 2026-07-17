@@ -1,0 +1,38 @@
+import { HttpException, HttpStatus } from '@nestjs/common';
+
+/**
+ * Registered business-error type catalog (NFR-215 #2, D§4.2). The SPA maps
+ * these stable slugs to actionable messages; add here first, never inline.
+ */
+export const PROBLEM_TYPES = {
+  VALIDATION_FAILED: 'request/validation-failed',
+  UNKNOWN_PARAMS: 'request/unknown-params',
+  NOT_FOUND: 'resource/not-found',
+  UNAUTHORIZED: 'auth/unauthorized',
+  FORBIDDEN: 'auth/forbidden',
+  ASSET_DUPLICATE_SERIAL: 'asset/duplicate-serial',
+  ASSET_INVALID_TRANSITION: 'asset/invalid-transition',
+  ATTACHMENT_TYPE_NOT_ALLOWED: 'attachment/type-not-allowed',
+  DECOMMISSION_READ_ONLY: 'decommission/read-only',
+  INTERNAL: 'internal/unexpected',
+} as const;
+
+export type ProblemType = (typeof PROBLEM_TYPES)[keyof typeof PROBLEM_TYPES];
+
+export interface FieldError {
+  field: string;
+  message: string;
+}
+
+/** Throwable RFC 7807 problem (NFR-215). Rendered by ProblemDetailsFilter. */
+export class AppProblem extends HttpException {
+  constructor(
+    readonly problemType: ProblemType,
+    readonly title: string,
+    status: HttpStatus,
+    readonly detail?: string,
+    readonly errors?: FieldError[],
+  ) {
+    super(title, status);
+  }
+}

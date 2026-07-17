@@ -2,7 +2,7 @@
   "name": "asset-mgr-app",
   "version": "0.1.0",
   "private": true,
-  "description": "Asset management application \u2014 NestJS backend + React frontend (single image)",
+  "description": "Asset management application — NestJS backend + React frontend (single image)",
   "engines": {
     "node": ">=24 <25"
   },
@@ -27,6 +27,7 @@
     "@prisma/adapter-pg": "^7.3.0",
     "@prisma/client": "^7.3.0",
     "pg": "^8.16.0",
+    "pino": "^10.3.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "zod": "^4.1.0"
@@ -39,10 +40,12 @@
     "@types/express": "^5.0.2",
     "@types/jest": "^30.0.0",
     "@types/node": "^24.10.1",
+    "@types/supertest": "^7.2.1",
     "eslint": "^10.7.0",
     "jest": "^30.4.2",
     "prettier": "^3.9.5",
     "prisma": "^7.3.0",
+    "supertest": "^7.2.2",
     "ts-jest": "^29.4.11",
     "ts-node": "^10.9.2",
     "typescript": "^5.9.3",

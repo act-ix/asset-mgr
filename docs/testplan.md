@@ -203,7 +203,7 @@ This document provides the **inverse view** the other baselines do not: for ever
 | NFR-212 | E2E | — | P9-03 (unsaved warning; confirmations) | — | Planned |
 | NFR-213 | E2E | — | P9-03 (table interactions) | — | Planned |
 | NFR-214 (S) | Analysis + E2E | — | P10-05 (ALB p95 review); P9-03 (dashboard timing) | — | Planned |
-| NFR-215 | API + E2E + Integration | — | P0-07 (error shape, no stack traces, field errors); P0-08 · P9-03 (boundary + retry + traceId; client error logged) | — | Planned |
+| NFR-215 | API + E2E + Integration | — | P0-07 (error shape, no stack traces, field errors); P0-08 · P9-03 (boundary + retry + traceId; client error logged) | `app/src/common/errors/problem-details.contract.spec.ts` (400 + field errors, 500 problem body, no stack/detail leak, x-trace-id header) | Partial (P0-07 done 2026-07-17; P0-08/P9-03 pending) |
 
 ### 5.10 Reliability, Operations, Logging NFRs (NFR-220…NFR-227)
 
@@ -214,8 +214,8 @@ This document provides the **inverse view** the other baselines do not: for ever
 | NFR-222 | Demonstration + Inspection | — | P1-10 (forced task kill → alarm; alarm inventory) | — | Planned |
 | NFR-223 | Demonstration | — | P10-04 (rollback executed from runbook alone) | — | Planned |
 | NFR-224 (S) | Pipeline + Inspection | — | P9-04/P9-06 (scheduled runs; triage records) | — | Planned |
-| NFR-225 | Integration + Unit + Inspection | — | P0-07 (exception ↔ traceId correlation; redaction unit test); P1-10 (error-rate alarm config) | — | Planned |
-| NFR-226 | Integration + Inspection | — | P0-07 (latency/status/route entries; slow-request warn); P1-10 (dashboard p95 widgets) | — | Planned |
+| NFR-225 | Integration + Unit + Inspection | — | P0-07 (exception ↔ traceId correlation; redaction unit test); P1-10 (error-rate alarm config) | `app/src/common/logging/logger.spec.ts` (config-level redaction incl. buyer contact; traceId on every line) · `problem-details.contract.spec.ts` (one error log, stack + traceId match response) | Partial (P0-07 done 2026-07-17; P1-10 pending) |
+| NFR-226 | Integration + Inspection | — | P0-07 (latency/status/route entries; slow-request warn); P1-10 (dashboard p95 widgets) | `LatencyInterceptor` + EMF emitter (per-request log lines and AssetMgr/App metrics observable in the P0-07 test run output); slow-request/slow-query warns wired (1 s / 500 ms) | Partial (P0-07 done 2026-07-17; P1-10 pending) |
 | NFR-227 | Integration | — | P8-08 (exported once across two runs; missed-day catch-up; failure surfaces + alarm) | — | Planned |
 
 ### 5.11 Infrastructure and IaC (INF-300…INF-307, IAC-400…IAC-403)

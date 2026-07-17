@@ -1,6 +1,10 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'node:path';
+import { ProblemDetailsFilter } from './common/errors/problem-details.filter';
+import { LatencyInterceptor } from './common/observability/latency.interceptor';
+import { TraceMiddleware } from './common/tracing/trace.middleware';
 import { HealthModule } from './health/health.module';
 import { PrismaModule } from './prisma/prisma.module';
 
@@ -15,5 +19,14 @@ import { PrismaModule } from './prisma/prisma.module';
     PrismaModule,
     HealthModule,
   ],
+  providers: [
+    // Global error contract + request observability (P0-07, NFR-215/225/226).
+    { provide: APP_FILTER, useClass: ProblemDetailsFilter },
+    { provide: APP_INTERCEPTOR, useClass: LatencyInterceptor },
+  ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(TraceMiddleware).forRoutes('{*path}');
+  }
+}
