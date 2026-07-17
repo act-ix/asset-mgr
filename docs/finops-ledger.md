@@ -67,6 +67,27 @@ Variance: agent delivery cost (tokens + AWS) vs. human-labor baseline, with note
 
 **Reconciliation (2026-07-17, from stakeholder's Cursor dashboard export):** the original per-task estimates counted only fresh context, not prompt-cache traffic, and understated real usage badly. Dashboard actuals for the Phase-0 window (all 2026-07-17 UTC requests — includes P0 prep, readiness review, and Docker-outage retries alongside P0-01…P0-08): **~4.71 M cache-write input, ~1.21 M fresh input, ~109.9 M cache-read, ~760 k output** across 55 requests ≈ **$66** at Sonnet-class proxy rates (cache-write $3.75/M, input $3/M, cache-read $0.30/M, output $15/M — correct against Fable's actual billed rate). Whole project to date (incl. 07-14…16 docs/guardrails work): ~5.75 M cache-write, ~1.21 M fresh, ~124.1 M cache-read, ~919 k output ≈ **$76**. Cache reads dominate cost (~50% of spend) — long sessions re-read the whole context every request. Method fix going forward: per-task rows record fresh input/output as before, but token-cost estimates must add the cache-read share (rule of thumb: ~3–5× the fresh-token cost for long sessions) and phase reports reconcile against the dashboard rather than treating estimates as authoritative. Even at $66, Phase 0 delivery cost ≈ **0.5%** of the $13,600 human-labor baseline.
 
+### Phase 1 Cost Report — 2026-07-17
+
+| Task | Human labor baseline | Input tokens (fresh) | Output tokens | Token cost (incl. cache share) | AWS cost delta (monthly) |
+|---|---|---|---|---|---|
+| P1-01 | $800 | ~50,000 | ~7,000 | ~$3 | ~$1 |
+| P1-02 | $3,200 | ~90,000 | ~15,000 | ~$5 | ~$8 |
+| P1-03 | $800 | ~80,000 | ~14,000 | ~$4 | $0 |
+| P1-04 | $2,400 | ~60,000 | ~10,000 | ~$3 | ~$17 |
+| P1-05 | $1,600 | ~70,000 | ~11,000 | ~$4 | ~$16 |
+| P1-06 | $800 | ~60,000 | ~9,000 | ~$3 | ~$1.30 |
+| P1-07 | $3,200 | ~130,000 | ~20,000 | ~$6 | ~$19 |
+| P1-08 | $800 | ~45,000 | ~8,000 | ~$3 | ~$1 |
+| P1-09 | $1,600 | ~110,000 | ~16,000 | ~$5 | $0 |
+| P1-10 | $2,400 | ~100,000 | ~15,000 | ~$5 | ~$4 |
+| P1-11 | $1,600 | ~80,000 | ~12,000 | ~$4 | $0 |
+| **PHASE TOTAL** | **$19,200** | **~875,000** | **~137,000** | **~$45** | **~$67/mo dev run-rate** |
+
+**Variance:** agent delivery cost ≈ **$45** (estimate, cache-read share included per the Phase-0 method fix) vs. a **$19,200** human-labor baseline (~0.2%) at ~5.2 h wall-clock vs. 12 estimated engineer-days. **Stakeholder action: reconcile against the Cursor usage dashboard** for the Phase-1 window and correct rows if needed. AWS dev run-rate lands at ~**$67/mo** vs. the ~$55–65 estimate from the INF-301 cost review — the delta is ~6 KMS CMKs ($1 each) and the CloudWatch dashboard ($3 after free tier), all justified by D§14 encryption posture. Phase 1 stood up the complete dev environment live at `dev.app.avroassets.com` (TLS 1.3, app healthy on Fargate) with prod as a validated, never-workstation-applied composition. Notable en-route findings: pre-existing GitHub OIDC provider imported rather than recreated; GitHub's ID-annotated immutable sub claims required dual trust values (P1-09); CloudWatch metric math rejected `MAX([m,1])` (P1-10); dev log groups renamed `-dev` to reserve canonical D§18 names for prod (P1-11).
+
+**Open stakeholder items exiting Phase 1:** (1) activate the `Project = asset-mgr` cost-allocation tag in the Billing console (repeat ask from Phase 0); (2) provide the alarm-email address for the SNS subscription; (3) confirm the SES sending identity under `avroassets.com` (D§21 item 2 notes it pending); (4) the apex `avroassets.com` S3 marketing page is out of the baselined task list — needs a change request / new task if wanted before launch.
+
 ## Scheduled re-evaluations
 
 - **Phase 4 start — Graphify.** Re-evaluate installing Graphify (open-source knowledge-graph codebase index, `pip install graphifyy`) to cut agent token costs once the repo exceeds ~500 files: verify its Claude Code `PreToolUse` hook is fixed and compatible with the `.agents/` guardrail chain, add `graphify-out/` to ignore files, and trial it on structural queries. Skip if the repo is still small or churning heavily. *(Stakeholder request, 2026-07-17.)*
