@@ -18,7 +18,7 @@ export function DashboardPage() {
         Scaffold build (P0-03). Dashboard widgets arrive with Phase 7.
       </p>
       <p className="mt-4 text-xs text-slate-500">
-        API status: {health.isLoading ? 'checking…' : health.data?.status ?? 'unreachable'}
+        API status: {health.isLoading ? 'checking…' : (health.data?.status ?? 'unreachable')}
       </p>
     </section>
   );

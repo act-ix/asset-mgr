@@ -11,9 +11,7 @@ import { Pool } from 'pg';
 @Injectable()
 export class PrismaService implements OnModuleDestroy {
   private readonly pool = new Pool({
-    connectionString:
-      process.env.DATABASE_URL ??
-      'postgresql://app:app@localhost:5432/assetmgr',
+    connectionString: process.env.DATABASE_URL ?? 'postgresql://app:app@localhost:5432/assetmgr',
     connectionTimeoutMillis: 2000,
   });
 

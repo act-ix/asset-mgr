@@ -17,6 +17,9 @@ export class HealthController {
     if (await this.prisma.isReady()) {
       return { status: 'ready' };
     }
-    throw new ServiceUnavailableException({ status: 'unavailable', reason: 'database unreachable' });
+    throw new ServiceUnavailableException({
+      status: 'unavailable',
+      reason: 'database unreachable',
+    });
   }
 }
