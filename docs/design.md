@@ -616,7 +616,7 @@ src/
 └── lib/            # api client (fetch wrapper w/ CSRF header), formatters
 ```
 
-React Router v7 (library mode) routes: `/` (dashboard), `/assets`, `/assets/:id`, `/assets/new`, `/reports/:reportKey`, `/settings/*` (guarded client-side by role from `/api/v1/me`; server enforces regardless), `/profile`, `/login`.
+React Router v8 (library mode; v8 was current at scaffold time per TEC-003) routes: `/` (dashboard), `/assets`, `/assets/:id`, `/assets/new`, `/reports/:reportKey`, `/settings/*` (guarded client-side by role from `/api/v1/me`; server enforces regardless), `/profile`, `/login`.
 
 ### 11.2 Layout (FR-130, FR-175)
 
@@ -996,7 +996,7 @@ Rebase on Requirements v1.7 (stack modernization — see its §22). Version upda
 2. **§2** — backend framework **NestJS 11 on Node.js 24 LTS**; ORM **Prisma 7** (pure-TypeScript engine, `@prisma/adapter-pg` driver adapter, `moduleFormat` pinned to the NestJS build format); frontend **React 19**; UI **Tailwind CSS 4**; validation **zod 4**. Rationale columns note TEC-003.
 3. **§3 diagram** — Postgres 16 → 18.
 4. **§5.1** — schema targets **PostgreSQL 18**; UUID PK default changes from `gen_random_uuid()` to native **`uuidv7()`** (time-ordered UUIDs → sequential index locality; PostgreSQL 18 feature). No column, constraint, or table changes.
-5. **§11.1** — router is **React Router v7** in library mode (route table unchanged).
+5. **§11.1** — router is **React Router** in library mode, latest stable per TEC-003 (v8 at scaffold; route table unchanged).
 6. **§14** — container images: `node:24-alpine` build stage → `gcr.io/distroless/nodejs24-debian12` runtime.
 7. **§15.3** — RDS engine version PostgreSQL 18 (`db.t4g.micro` and all other parameters unchanged).
 8. **§19** — integration suite runs against a **Postgres 18** service container.

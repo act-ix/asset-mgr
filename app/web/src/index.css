@@ -1,0 +1,14 @@
+@import 'tailwindcss';
+
+/* Theme tokens per D§11.3 (navy dark palette) are established in P0-03 as
+   placeholders; the full token set and axe-contrast validation land with
+   the theme work in Phase 4 UI tasks. */
+:root {
+  --background: #ffffff;
+  --foreground: #0a1836;
+}
+
+.dark {
+  --background: #0a1836;
+  --foreground: #e6ecf7;
+}

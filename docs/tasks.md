@@ -78,7 +78,7 @@
 |---|---|---|---|---|---|
 | P0-01 | Create repositories and branch protection | Single monorepo (`app/`, `infra/`, `.github/workflows/`). Branch protection on `main`: required reviews, required status checks, no force-push. **AC:** direct push to `main` rejected. | — | 0.5 | CI-412 |
 | P0-02 | Scaffold backend | NestJS 11 + TypeScript, module skeleton per D§4.1, Prisma 7 initialized (`@prisma/adapter-pg` driver adapter), `/healthz` and `/readyz` endpoints. **AC:** `npm run start` serves health endpoints; `readyz` returns 503 without DB. | P0-01 | 1 | D§4.1 |
-| P0-03 | Scaffold frontend | React 19 + Vite + TypeScript, Tailwind CSS 4, shadcn/ui, TanStack Query, React Router v7, directory layout per D§11.1. Vite build output served by NestJS static middleware. **AC:** production build served from the Nest process at `/`. | P0-01 | 1 | D§11.1 |
+| P0-03 | Scaffold frontend | React 19 + Vite + TypeScript, Tailwind CSS 4, shadcn/ui, TanStack Query, React Router (latest per TEC-003; v8 at scaffold), directory layout per D§11.1. Vite build output served by NestJS static middleware. **AC:** production build served from the Nest process at `/`. | P0-01 | 1 | D§11.1 |
 | P0-04 | Dockerfile and local compose | Multi-stage build (`node:24-alpine` → distroless `nodejs24`), non-root user, read-only rootfs with `/tmp` tmpfs. `docker-compose.yml` with app + Postgres 18 for local dev. **AC:** `docker compose up` yields a working app; container runs as non-root (verified with `docker inspect`). | P0-02, P0-03 | 1 | NFR-200, D§14 |
 | P0-05 | Lint/format/test baseline | ESLint (incl. `react/no-danger` as error), Prettier, Jest (backend), Vitest (frontend), tsc strict mode. **AC:** all run in one `npm run verify` command. | P0-02, P0-03 | 0.5 | D§14 |
 | P0-06 | CI pipeline v1 (app-ci.yml) | Jobs: lint-sast (ESLint, tsc, Semgrep `p/owasp-top-ten` + `p/typescript`, gitleaks), deps (npm audit, Trivy fs), unit, build, image-scan (Trivy image). Publish job stubbed. **AC:** pipeline green on a trivial PR; a deliberately committed fake secret fails gitleaks. | P0-04, P0-05 | 1.5 | CI-405 |
@@ -350,7 +350,7 @@ Rebase on Requirements v1.6 / Design v1.3 (FinOps — see Requirements §21 and 
 Rebase on Requirements v1.7 / Design v1.4 (stack modernization, TEC-003 — see Requirements §22 and Design §25).
 
 1. **P0-02** — NestJS 11; Prisma 7 initialized with the `@prisma/adapter-pg` driver adapter.
-2. **P0-03** — React 19, Tailwind CSS 4, React Router v7.
+2. **P0-03** — React 19, Tailwind CSS 4, React Router (latest per TEC-003).
 3. **P0-04** — build image `node:24-alpine`, runtime distroless `nodejs24`; compose database service Postgres 18.
 4. **P1-05** — RDS engine PostgreSQL 18.
 5. **Totals unchanged** — no scope or estimate changes; grand total remains **126.5 engineer-days**, calendar estimate 13–15 weeks, critical path unchanged.
