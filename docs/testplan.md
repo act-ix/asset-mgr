@@ -83,7 +83,7 @@ This document provides the **inverse view** the other baselines do not: for ever
 | AC-05 | NFR-202 | Integration (clock) | P3-04 tests · P9-02 | — | Planned |
 | AC-06 | FR-176, FR-177 | E2E | P9-03 | — | Planned |
 | AC-07 | FR-152, FR-155 | API + Integration | P8-01 tests · P9-02 | — | Planned |
-| AC-08 | CI-405, NFR-200, NFR-204 | Pipeline | P0-06/P9-04 run history | — | Planned |
+| AC-08 | CI-405, NFR-200, NFR-204 | Pipeline | P0-06/P9-04 run history | app-ci run 29600977241 (green, trivial PR #1) · run 29600976610 (red — gitleaks caught planted key, PR #2); ZAP/full evidence completes at P9-04 | Partial (P0-06 done 2026-07-17) |
 | AC-09 | CI-410 | Pipeline | P2-02 run history | — | Planned |
 | AC-10 | INF-304/305, NFR-203/205 | Pipeline + Inspection | P9-05 plan tests + review | — | Planned |
 | AC-11 | FR-110, FR-141 | API + Integration | P4-04/P6-01 tests · P9-02 | — | Planned |
@@ -237,7 +237,7 @@ This document provides the **inverse view** the other baselines do not: for ever
 
 | Req | Method | AC | Owning suite / task | Test / evidence reference | Status |
 |---|---|---|---|---|---|
-| CI-405 | Pipeline | AC-08 | P0-06/P9-04 (deliberately broken control fails its gate) | — | Planned |
+| CI-405 | Pipeline | AC-08 | P0-06/P9-04 (deliberately broken control fails its gate) | app-ci.yml (lint-sast/deps/unit/build/image-scan); negative test: run 29600976610 failed at gitleaks on planted canonical AWS key; green path: run 29600977241 | Partial (P0-06 done 2026-07-17; coverage-diff gate + ZAP land P9-02/P9-04) |
 | CI-410 | Pipeline | AC-09 | P2-02 (no infra run after failed app run) | — | Planned |
 | CI-411 | Pipeline | — | P9-05 (each assertion fails on a broken plan) | — | Planned |
 | CI-412 | Inspection + Pipeline | AC-08 | GitHub Secrets inventory; OIDC assumption in run logs | — | Planned |
