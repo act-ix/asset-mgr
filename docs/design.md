@@ -756,10 +756,10 @@ The shared `DataTable` component (TanStack Table) provides column sorting, filte
 | Resource | Value |
 |---|---|
 | VPC | `10.20.0.0/22`, 2 AZs |
-| Public subnets | `10.20.0.0/26`, `10.20.0.64/26` — ALB, single NAT GW (INF-301) |
+| Public subnets | `10.20.0.0/26`, `10.20.0.64/26` — ALB, single NAT egress (INF-301 as amended 2026-07-17: **dev** = self-managed NAT instance, fck-nat on `t4g.nano`; **prod** = managed NAT Gateway; selected per env via tfvars) |
 | Private app subnets | `10.20.1.0/25`, `10.20.1.128/25` — ECS tasks; route 0.0.0.0/0 → NAT |
 | Private DB subnets | `10.20.2.0/26`, `10.20.2.64/26` — RDS; **no NAT route** (INF-300) |
-| VPC endpoints | S3 gateway (free); interface endpoints for Secrets Manager, ECR (api+dkr), CloudWatch Logs — reduces NAT traffic and keeps AWS API calls off the public path |
+| VPC endpoints | S3 gateway (free) in both envs. Interface endpoints (Secrets Manager, ECR api+dkr, CloudWatch Logs): **omitted in dev** — AWS API calls egress via NAT (stakeholder decision 2026-07-17, resolving §22 item 3 for dev); prod decision deferred to the P10-02 stand-up review |
 
 ### 15.2 Security Groups (INF-305)
 
@@ -776,7 +776,7 @@ The shared `DataTable` component (TanStack Table) provides column sorting, filte
 - **ALB:** HTTPS listener with ACM cert, `ELBSecurityPolicy-TLS13-1-2-2021-06` (INF-302); target group health check `GET /healthz`, healthy threshold 2, interval 15 s; idle timeout 60 s.
 - **RDS:** PostgreSQL 18, `db.t4g.micro`, 20 GB gp3 with autoscaling ceiling 50 GB, single-AZ, 7-day automated backups + daily snapshot copy, deletion protection, Performance Insights (free tier), parameter group with `rds.force_ssl=1` (INF-304, NFR-221).
 - **Migrations:** container entrypoint runs `prisma migrate deploy` before starting the server, guarded by Prisma's built-in migration lock. Acceptable for a single-task service; revisit if scaled.
-- **Estimated monthly cost (us-east-1, approximate):** NAT GW ~$33 + ALB ~$18 + Fargate ~$18 + RDS ~$13 + interface endpoints ~$22 + S3/SES/Secrets/logs < $5 ≈ **$105–115/month**. Interface endpoints are the main discretionary line item; dropping them in favor of NAT-only egress saves ~$20/month at a minor architectural cost — decision left to review.
+- **Estimated monthly cost (us-east-1, approximate):** **dev** (as amended 2026-07-17): NAT instance ~$3 + ALB ~$18 + Fargate ~$18 + RDS ~$13 + S3/SES/Secrets/logs/KMS < $8 ≈ **$55–65/month**. **prod** (at Phase 10, with managed NAT GW ~$33 and the endpoint decision pending): ≈ **$85–115/month**. The former interface-endpoint line (~$22–29/mo) is omitted in dev per the resolved §22 item 3.
 
 ---
 
@@ -912,7 +912,8 @@ Test data: deterministic seed script producing assets across all categories with
 | Migrations at container start | Startup coupling | Prisma migration lock; move to a pipeline step if service scales past 1 task |
 | Specs in JSONB | No DB-level constraints on spec fields | zod validation at the boundary; fields never aggregated in SQL |
 | ClamAV Lambda polling via S3 tags | Up to 5-min scan-status latency in UI | Acceptable; switch to EventBridge → app webhook if latency matters later |
-| Interface VPC endpoints ~$22/mo | Cost vs. keeping AWS API traffic private | Flagged for architecture review (Section 15.3) |
+| Interface VPC endpoints ~$22/mo | Cost vs. keeping AWS API traffic private | Resolved 2026-07-17: omitted in dev (NAT-only egress); prod decided at P10-02 review |
+| Self-managed NAT instance in dev (INF-301 as amended) | ~$3/mo vs. ~$33/mo managed NAT GW; trade: self-patched AMI, instance can fail without auto-replacement | Dev-only; prod uses managed NAT GW; tfvars toggle makes swapping trivial |
 | Temporary elevated credentials in automatic setup (§13a) | High-privilege surface exists during setup | Session-memory only, STS session capped at token lifetime, every action audited, revocation instructions + least-privilege policy on the completion page; explicit P10-01 security-review item |
 | SMB log destination from private subnets | Requires VPN/DX/peering reachability outside app control | "Test connection" is the validation gate; documented as an FR-182 #6 prerequisite; S3/CloudWatch paths unaffected |
 | Wizard provisioning overlaps IaC-created resources | Drift/conflict risk between §13a provisioners and Terraform | All provisioners are verify-or-create idempotent; bucket creation only under automatic-mode credentials; policy template shared between §16 and the generator |
@@ -923,7 +924,7 @@ Test data: deterministic seed script producing assets across all categories with
 
 1. ~~Confirm the Microsoft Entra tenant ID~~ *(v1.2: the tenant ID is now runtime input via the setup wizard / Identity Providers settings — FR-183/FR-180 #6)* — confirm whether guest accounts in the tenant should be permitted.
 2. Confirm the application domain name for ACM/Route 53 and the SES sending identity. *(Narrowed by DEC-03: email goes directly through SES with a company-owned sending identity — no mail relay. Only the domain/identity values remain to be confirmed.)*
-3. Decision needed: keep interface VPC endpoints or route AWS API calls through NAT (Section 15.3).
+3. ~~Decision needed: keep interface VPC endpoints or route AWS API calls through NAT (Section 15.3).~~ **Resolved for dev (stakeholder, 2026-07-17): NAT-only egress, no interface endpoints; dev also uses a self-managed NAT instance per amended INF-301.** The prod endpoint/NAT posture is decided at the P10-02 stand-up review.
 4. ~~Confirm finance sign-off on straight-line/36-month/$0-residual depreciation.~~ **Closed by DEC-02:** residual value is a configurable App Admin setting defaulting to $0.00; a future finance-mandated change is configuration, not code.
 5. Confirm whether the weekly ZAP active scan targets a persistent dev environment or an ephemeral one spun up for the scan.
 

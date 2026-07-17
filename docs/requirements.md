@@ -676,7 +676,7 @@ SES (email), KMS, VPC endpoints (S3 gateway, Secrets Manager/ECR interface — o
 **INF-300** VPC with 2 AZs: public subnets (ALB, NAT Gateway), private **app** subnets (ECS tasks), and **separate** private **database** subnets (RDS). DB subnets have no route to the NAT Gateway.
 > *Priority: Must · Verify: Pipeline evidence — plan assertion: DB route table has no 0.0.0.0/0 route. · Design: D§15.1.*
 
-**INF-301** Single NAT Gateway (cost-appropriate for this scale; documented as an availability tradeoff).
+**INF-301** Single NAT egress path (cost-appropriate for this scale; documented as an availability tradeoff). *(Amended by stakeholder-approved change request, 2026-07-17: the **dev** environment uses a **self-managed NAT instance** (e.g., fck-nat on `t4g.nano`, ~$3/mo) to minimize pre-launch cost; **prod** uses a managed **NAT Gateway**. The single-egress-point availability tradeoff is unchanged in both.)*
 > *Priority: Must · Verify: Inspection — Terraform review. · Design: D§15.1.*
 
 **INF-302** ALB with an **ACM-issued certificate**, TLS 1.3 security policy (`ELBSecurityPolicy-TLS13-1-2-2021-06`), HTTP→HTTPS redirect.
