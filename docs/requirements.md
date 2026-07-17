@@ -1,10 +1,12 @@
 # Asset Management Application — Requirements Document
 
-**Document version:** 1.6
+**Document version:** 1.7
 **Status:** Baseline for implementation
-**Date:** 2026-07-16
-**Supersedes:** v1.5
+**Date:** 2026-07-17
+**Supersedes:** v1.6
 **Audience:** Development team, DevOps, security reviewer, business stakeholders
+
+**Revision summary (v1.6 → v1.7):** modernizes the committed stack to the most recent stable releases per stakeholder change request, and records the policy as **TEC-003 (new)**: pin to the latest stable release of each component at development start (Node.js on the latest **LTS** line; PostgreSQL on the latest major supported by Amazon RDS). Concrete changes in TEC-002: **Node.js 20 LTS → 24 LTS**, **NestJS 10 → 11**, **Prisma 5 → 7** (pure-TypeScript engine with the `@prisma/adapter-pg` driver adapter), **PostgreSQL 16 → 18** on RDS, **React 18 → 19**, **Tailwind CSS → 4**, **zod → 4**, Terraform floor raised from ≥ 1.7 to ≥ 1.12. DEC-05 and DEC-06 amended to reference TEC-003 rather than hard-coding versions. No functional requirements change. Full changelog in §22.
 
 **Revision summary (v1.5 → v1.6):** adds FinOps fundamentals per stakeholder change request. **FR-112 (new)** introduces **depreciation schedules as first-class objects** (name, method, useful life, residual value) that App Admins manage in System Settings and that can be applied to a **single asset**, to **multiple assets via bulk update**, or to an **entire asset category** (at most one schedule per category — e.g., "company-wide, all laptops follow the industry-standard laptop schedule"), with a defined precedence: asset-level assignment → category schedule → the FR-180 #5 global defaults. FR-111's valuation formula now reads its parameters from the **effective schedule**; lifecycle completion (FR-140) remains governed by the global lifecycle duration (DEC-01 intact — schedules govern valuation only). **FR-135 #4** gains **projected asset values at fixed horizons — 3, 6, 12, 18, 24, and 36 months** — computed per asset with its effective schedule's math, with per-category subtotals and grand totals. New decision DEC-07; new acceptance criteria AC-13/AC-14. Full changelog in §21.
 
@@ -22,7 +24,7 @@
 
 - **Priority:** `Must` (required for launch) or `Should` (required unless descoped by explicit stakeholder decision).
 - **Verify:** the verification method — `Unit test`, `Integration test`, `API test`, `E2E test` (Playwright), `Inspection` (code/config/console review), `Demonstration`, `Analysis`, or `Pipeline evidence` (CI run history) — plus the acceptance criterion (`AC-xx`, §14) that provides the evidence where one exists.
-- **Design:** the section of Design Document v1.3 (`D§n`) that implements the requirement, where a specific mapping exists.
+- **Design:** the section of Design Document v1.4 (`D§n`) that implements the requirement, where a specific mapping exists.
 
 ---
 
@@ -63,6 +65,7 @@
 - [19. Changelog — v1.3 → v1.4](#19-changelog--v13--v14)
 - [20. Changelog — v1.4 → v1.5](#20-changelog--v14--v15)
 - [21. Changelog — v1.5 → v1.6](#21-changelog--v15--v16)
+- [22. Changelog — v1.6 → v1.7](#22-changelog--v16--v17)
 
 ---
 
@@ -89,19 +92,22 @@ The v1.0 document listed the stack as "recommended" while using normative "shall
 
 | Layer | Technology | Kind |
 |---|---|---|
-| Frontend | React 18+ with TypeScript, Vite | Decided |
-| UI framework | Tailwind CSS + shadcn/ui | Decided |
-| Charts | Recharts | Decided |
-| Backend | Node.js 20 LTS with NestJS 10 (TypeScript) | Decided (DEC-05; supersedes the v1.0 Node-or-Python option) |
-| ORM / migrations | Prisma 5, versioned schema migrations | Decided (v1.4 reinstates the v1.1 row) |
-| Database | PostgreSQL 16 on AWS RDS, external to the container — single engine, normalized relational schema (FR-184, DEC-06) | Constraint (v1.4 reinstates the v1.1 Constraint; the v1.3 DynamoDB option is withdrawn — see §19) |
+| Frontend | React 19+ with TypeScript, Vite | Decided (v1.7 tracks latest stable) |
+| UI framework | Tailwind CSS 4 + shadcn/ui | Decided |
+| Charts | Recharts (latest stable) | Decided |
+| Backend | Node.js 24 LTS (active LTS) with NestJS 11 (TypeScript) | Decided (DEC-05 as amended v1.7; supersedes the v1.0 Node-or-Python option) |
+| ORM / migrations | Prisma 7 (pure-TypeScript engine, `@prisma/adapter-pg` driver adapter), versioned schema migrations | Decided (v1.7 supersedes Prisma 5) |
+| Database | PostgreSQL 18 on AWS RDS, external to the container — single engine, normalized relational schema (FR-184, DEC-06) | Constraint (v1.7 tracks latest RDS-supported major; the v1.3 DynamoDB option remains withdrawn — see §19) |
 | Auth | OpenID Connect via Google Identity and Microsoft Entra ID; `openid-client` | Constraint (protocol/IdPs) / Decided (library) |
 | File storage | AWS S3 with SSE-KMS | Constraint |
 | Container | Single Docker image, multi-stage build, non-root user, distroless runtime base; deployed on ECS Fargate | Constraint |
-| IaC | Terraform ≥ 1.7 | Constraint |
+| IaC | Terraform ≥ 1.12 (developed on 1.15.x) | Constraint |
 | CI/CD | GitHub Actions | Constraint |
 
 > *Priority: Must · Verify: Inspection — repository and infrastructure review. · Design: D§2.*
+
+**TEC-003** *(new in v1.7)* **Version-currency policy.** The project pins to the **most recent stable release** of each stack component at development start (Node.js: most recent **LTS** line; PostgreSQL: most recent major supported by Amazon RDS). Concrete baselines as of the v1.7 revision: Node.js 24 LTS, NestJS 11, Prisma 7, PostgreSQL 18 (RDS), React 19, Vite (latest stable), Tailwind CSS 4, TanStack Query v5, zod 4, TypeScript (latest stable, strict). Minor/patch updates are routine maintenance; a major-version change after the scaffold lands requires a change request.
+> *Priority: Must · Verify: Inspection — `package.json`, Dockerfile base images, and Terraform provider constraints match the baseline.*
 
 ---
 
@@ -511,7 +517,7 @@ This matrix is the **authoritative** statement of role capabilities; any narrati
 
 **FR-184 — Data storage model** *(new in v1.3; revised in v1.4 per DEC-06)*.
 
-1. **Normalized relational storage on a single engine.** All application data, metadata, and tags shall be stored in **PostgreSQL 16** (TEC-002) in **separate, normalized per-entity tables** (the §13 entity list: users, workspace employees, manufacturers, assets, purchases, warranties, attachment metadata, notifications, decommissions, audit log, settings), using typed columns and database-level constraints — uniqueness, checks, and foreign keys — per Design §5. The sole JSON exception is the category-specific asset spec fields, stored as a JSONB column and validated by application schemas (D§5.2).
+1. **Normalized relational storage on a single engine.** All application data, metadata, and tags shall be stored in **PostgreSQL 18** (TEC-002) in **separate, normalized per-entity tables** (the §13 entity list: users, workspace employees, manufacturers, assets, purchases, warranties, attachment metadata, notifications, decommissions, audit log, settings), using typed columns and database-level constraints — uniqueness, checks, and foreign keys — per Design §5. The sole JSON exception is the category-specific asset spec fields, stored as a JSONB column and validated by application schemas (D§5.2).
 2. **Files never in the database.** All binary content — images, photos, PDFs, office documents, receipts, certificates, and uploads of any kind — shall be stored exclusively in **S3** (FR-120–123). The database holds only each file's metadata row (S3 key, filename, content type, size, scan status). The S3 bucket is identified or auto-created during setup per the FR-183 Object-storage step.
 3. **Schema initialization at setup.** The FR-183 Database step captures and validates the PostgreSQL connection (FR-180 #2). Migrations normally run at container start (Design D§15.3), so on a standard deployment the schema already exists and the step verifies the schema version. If the schema is absent or out of date — e.g., the administrator points the application at a fresh database — the wizard shall ask permission to initialize or upgrade it automatically by running the versioned migrations (idempotent, audited per FR-181); if permission is declined, the wizard lists the migration steps for out-of-band execution and re-validates.
 4. **No alternative engines in v1.** DynamoDB and MySQL support are out of scope (DEC-06); the data layer shall not abstract over multiple engines.
@@ -661,7 +667,7 @@ Internet
              [ECS Fargate service — single container/task]
              (private app subnets ×2, egress via NAT Gateway)
                     │
-             [RDS PostgreSQL 16 — separate private DB subnets ×2]
+             [RDS PostgreSQL 18 — separate private DB subnets ×2]
                     
 Supporting: S3 (attachments), Secrets Manager, ECR, CloudWatch,
 SES (email), KMS, VPC endpoints (S3 gateway, Secrets Manager/ECR interface — optional cost tradeoff)
@@ -679,7 +685,7 @@ SES (email), KMS, VPC endpoints (S3 gateway, Secrets Manager/ECR interface — o
 **INF-303** ECS Fargate: 1 task, **0.5 vCPU / 1 GB RAM** (scale to 2 tasks max via target tracking if needed). Image pulled from ECR with image scanning enabled.
 > *Priority: Must · Verify: Inspection — task definition review. · Design: D§15.3.*
 
-**INF-304** RDS PostgreSQL 16: `db.t4g.micro`, 20 GB gp3, storage encryption, `rds.force_ssl=1`, deletion protection, single-AZ to start (Multi-AZ documented as an upgrade path). Not publicly accessible.
+**INF-304** RDS PostgreSQL 18: `db.t4g.micro`, 20 GB gp3, storage encryption, `rds.force_ssl=1`, deletion protection, single-AZ to start (Multi-AZ documented as an upgrade path). Not publicly accessible.
 > *Priority: Must · Verify: Pipeline evidence — plan assertions on `publicly_accessible` and encryption (AC-10). · Design: D§15.3.*
 
 **INF-305** Security groups: ALB SG allows 443 from the internet; app SG allows app port from ALB SG only; DB SG allows 5432 from app SG only. No SSH; use ECS Exec (audited) if shell access is ever required.
@@ -801,9 +807,9 @@ The v1.0 open questions are closed as follows. Each decision is normative; the a
 
 **DEC-04 — The "Assigned to" list comes solely from the Google Workspace directory import (FR-170).** Microsoft SSO sign-in accounts are authentication identities only and are not matched into or merged with the assignment list. *(Closes Q4.)*
 
-**DEC-05 — The backend stack is Node.js 20 LTS + NestJS 10 + Prisma 5**, as committed in Design Document v1.0 §2. The v1.0 "Node or Python" option and all Python-specific alternatives are removed from §2. *(Closes the §2 technology ambiguity.)*
+**DEC-05 — The backend stack is Node.js LTS + NestJS + Prisma** *(amended v1.7: versions now track TEC-003 — Node.js 24 LTS, NestJS 11, Prisma 7)*, as committed in Design Document v1.0 §2. The v1.0 "Node or Python" option and all Python-specific alternatives are removed from §2. *(Closes the §2 technology ambiguity.)*
 
-**DEC-06 — Single relational engine: PostgreSQL 16 on RDS** *(new in v1.4)*. The v1.3 change request (JSON-document storage with DynamoDB as the default engine and a dual-engine repository layer) is reversed after cost review. Rationale: the domain is predominantly relational — eight filtered, sorted, aggregated reports; dashboard rollups; transactional decommissioning with frozen book values; constraint-enforced uniqueness and dedupe — and the dual-engine data layer added an estimated 10–15 engineer-days plus a permanent duplicated-testing burden. Data is stored in normalized per-entity tables per Design §5, with JSONB used only for category-specific asset specs (D§5.2). **MySQL was considered and rejected:** Prisma supports it, but the design depends on PostgreSQL-specific features (CITEXT, partial/expression indexes, advisory locks for job coordination, `ON CONFLICT` dedupe semantics, the Postgres-backed session store), and a second relational engine would recreate the dual-engine cost without benefit at this scale. Retained from v1.3: files exclusively in S3 (FR-184 #2), the wizard's Object-storage step, and consent-based schema initialization in the wizard's Database step (FR-184 #3). Reversing this decision requires a change request. *(Closes the v1.3 storage question.)*
+**DEC-06 — Single relational engine: PostgreSQL on RDS** *(new in v1.4; amended v1.7: major version tracks TEC-003, currently PostgreSQL 18)*. The v1.3 change request (JSON-document storage with DynamoDB as the default engine and a dual-engine repository layer) is reversed after cost review. Rationale: the domain is predominantly relational — eight filtered, sorted, aggregated reports; dashboard rollups; transactional decommissioning with frozen book values; constraint-enforced uniqueness and dedupe — and the dual-engine data layer added an estimated 10–15 engineer-days plus a permanent duplicated-testing burden. Data is stored in normalized per-entity tables per Design §5, with JSONB used only for category-specific asset specs (D§5.2). **MySQL was considered and rejected:** Prisma supports it, but the design depends on PostgreSQL-specific features (CITEXT, partial/expression indexes, advisory locks for job coordination, `ON CONFLICT` dedupe semantics, the Postgres-backed session store), and a second relational engine would recreate the dual-engine cost without benefit at this scale. Retained from v1.3: files exclusively in S3 (FR-184 #2), the wizard's Object-storage step, and consent-based schema initialization in the wizard's Database step (FR-184 #3). Reversing this decision requires a change request. *(Closes the v1.3 storage question.)*
 
 **DEC-07 — Depreciation schedules govern valuation only; lifecycle stays global** *(new in v1.6)*. FR-112 schedules parameterize the depreciated-value computation (FR-111, reports, dashboards, book-value freezes) but do **not** alter lifecycle completion (FR-140) or notification timing — those remain driven by the single global lifecycle duration per DEC-01. Rationale: valuation useful life is a finance concern that legitimately differs by asset class; operational refresh cadence is a fleet-policy concern the business manages as one number, and making the FR-140 clock schedule-dependent would silently change notification behavior whenever finance retunes a schedule. If per-category *lifecycle* durations are later required, that is a separate change request against DEC-01. Straight-line remains the only depreciation method in v1 (extending DEC-02: the schedule object carries a method field so additional methods are additive, not structural).
 
@@ -990,3 +996,34 @@ Stakeholder change request (2026-07-16) adding FinOps fundamentals: assignable d
 
 - **Design v1.2:** D§5 gains a `depreciation_schedules` table, a one-per-category assignment (category-unique), and a nullable schedule FK on `assets`; D§5.3's SQL expression resolves `L`/`R` per asset via the precedence join (new D§5.5); D§6.2 gains schedule CRUD/assignment endpoints, a bulk-apply endpoint, and horizon parameters on the depreciation report; D§13 gains the settings section. Rebased as Design v1.3.
 - **Tasks v1.2:** new Phase 4 task for the schedule schema/API/resolution logic; P4-05 boundary tests extend to schedule sources; P7-03 report work gains the horizon projections; P8-05 gains the settings section; bulk-update UI extends P4-06; P9-01 seed fixtures gain schedule cases. Estimated **+5–6 engineer-days**. Rebased as Tasks v1.3.
+
+---
+
+## 22. Changelog — v1.6 → v1.7
+
+Stakeholder change request (2026-07-17): use the most recent stable version of every stack technology.
+
+### New requirements
+
+- **TEC-003 — Version-currency policy** (new, §2). The project pins to the most recent stable release of each stack component at development start: Node.js on the latest **LTS** line (not the odd-numbered Current line), PostgreSQL on the latest major version supported by Amazon RDS. Minor/patch updates are routine maintenance; major-version changes after the scaffold lands require a change request.
+
+### Changed requirements
+
+- **TEC-002** — versions modernized to the July 2026 baselines: **Node.js 24 LTS** (was 20 LTS), **NestJS 11** (was 10), **Prisma 7** with the pure-TypeScript engine and `@prisma/adapter-pg` driver adapter (was Prisma 5), **PostgreSQL 18 on RDS** (was 16; RDS supports 18.x as of 2026), **React 19** (was 18), **Tailwind CSS 4**, **zod 4**, Terraform floor raised to **≥ 1.12** (developed on 1.15.x; was ≥ 1.7). Recharts and TanStack Query v5 remain current.
+- **FR-184 #1, §10 diagram, INF-304** — PostgreSQL references updated from 16 to 18.
+
+### Amended decisions
+
+- **DEC-05** — no longer hard-codes versions; the backend stack (Node.js LTS + NestJS + Prisma) now takes its versions from TEC-003. Substance unchanged.
+- **DEC-06** — the single-relational-engine decision stands; the PostgreSQL major version now tracks TEC-003 (currently 18). All rationale (JSONB-only exception, MySQL/DynamoDB rejection) unchanged. Note: the PostgreSQL-specific features DEC-06 relies on (CITEXT, partial/expression indexes, advisory locks, `ON CONFLICT`) are all present and unchanged in 18; PostgreSQL 18 additionally offers native `uuidv7()`, which the design may adopt for new PK defaults.
+
+### Non-changes
+
+- No functional requirement, acceptance criterion, or notification/depreciation semantic changes. AC-01…AC-14 are unaffected.
+- The historical changelogs (§16–§21) retain their original version references as written.
+
+### Impact on other baselines
+
+- **Design v1.3:** §2 technology table, §5.1 schema heading, §10 container hardening (build/runtime images → `node:24-alpine` / distroless `nodejs24`), §15.3 RDS spec, and §19 integration-suite Postgres version updated. Rebased as Design v1.4.
+- **Tasks v1.3:** P0-02 (NestJS 11), P0-03 (React 19), P0-04 (`node:24-alpine`, Postgres 18 compose), P1-05 (RDS PostgreSQL 18) updated; estimates unchanged. Rebased as Tasks v1.4.
+- **Test plan v1.1:** integration-suite container version reference updated to Postgres 18. Rebased as Test plan v1.2.

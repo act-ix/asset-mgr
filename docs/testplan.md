@@ -1,9 +1,11 @@
 # Asset Management Application — Test Plan & Traceability Matrix
 
-**Document version:** 1.1
+**Document version:** 1.2
 **Status:** Baseline for implementation
-**Based on:** Requirements Document v1.6, Design Document v1.3, Task Breakdown v1.3
-**Date:** 2026-07-16
+**Based on:** Requirements Document v1.7, Design Document v1.4, Task Breakdown v1.4
+**Date:** 2026-07-17
+
+**Revision summary (v1.1 → v1.2):** rebased on the v1.7/v1.4/v1.4 baselines (stack modernization, TEC-003). Integration suite container updated to Postgres 18 (§3); new TEC-003 traceability row (§5.1). No test-case or AC changes.
 
 **Revision summary (v1.0 → v1.1):** rebased on the v1.6/v1.3/v1.3 baselines (FinOps). New rows: AC-13, AC-14 (§4) and FR-112 (§5.2); FR-111, FR-135, and FR-180 rows extended for schedule parameter sources, horizon projections, and the Depreciation Schedules settings section.
 **Audience:** Development team, reviewers, release approver
@@ -63,7 +65,7 @@ This document provides the **inverse view** the other baselines do not: for ever
 |---|---|---|---|
 | Backend unit | Jest | `app/src/**/*.spec.ts` | app-ci `unit` |
 | Frontend unit | Vitest | `app/src/**/*.test.tsx` | app-ci `unit` |
-| Integration | Jest + Postgres 16 container | `app/test/integration/` | app-ci `integration` |
+| Integration | Jest + Postgres 18 container | `app/test/integration/` | app-ci `integration` |
 | API / contract | Jest + generated OpenAPI spec | `app/test/contract/` | app-ci `integration` |
 | E2E / regression | Playwright | `app/e2e/` | app-ci `e2e-dast` |
 | Security scans | Semgrep, gitleaks, Trivy, ZAP | pipeline-defined | app-ci (per CI-405) |
@@ -97,6 +99,7 @@ This document provides the **inverse view** the other baselines do not: for ever
 |---|---|---|---|---|---|
 | TEC-001 | Inspection | — | P10-01 (license review) | — | Planned |
 | TEC-002 | Inspection | — | P10-01 (repo/infra review) | — | Planned |
+| TEC-003 | Inspection | — | P10-01 (`package.json`, Dockerfile base images, Terraform constraints match the version baseline) | — | Planned |
 
 ### 5.2 Asset Management (FR-100…FR-123)
 

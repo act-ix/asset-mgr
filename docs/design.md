@@ -1,10 +1,12 @@
 # Asset Management Application — Design Document
 
-**Document version:** 1.3
+**Document version:** 1.4
 **Status:** Baseline for implementation
-**Based on:** Requirements Document v1.6
-**Supersedes:** v1.2 (based on Requirements v1.5)
+**Based on:** Requirements Document v1.7
+**Supersedes:** v1.3 (based on Requirements v1.6)
 **Audience:** Development team, DevOps, security reviewer
+
+**Revision summary (v1.3 → v1.4):** rebases the design on Requirements v1.7 (stack modernization, TEC-003). Version updates only — no architectural, schema-shape, or API changes: backend **Node.js 24 LTS + NestJS 11**; ORM **Prisma 7** (pure-TypeScript engine, `@prisma/adapter-pg` driver adapter, `moduleFormat` pinned for the NestJS CJS build); database **PostgreSQL 18 on RDS** (§5.1, §15.3 — note native `uuidv7()` is now available and used for UUID PK defaults); frontend **React 19 + Vite (latest stable) + Tailwind CSS 4**; validation **zod 4**; container images `node:24-alpine` build → distroless `nodejs24-debian12` runtime (§14); Terraform floor **≥ 1.12** (§16); integration suite runs against a Postgres 18 container (§19). Changelog in §25.
 
 **Revision summary (v1.2 → v1.3):** rebases the design on Requirements v1.6 (FinOps). Additions: `depreciation_schedules` table with a one-per-category assignment table and a nullable per-asset schedule FK (§5.1); effective-schedule resolution — asset → category → global — implemented as a single SQL join/COALESCE pattern feeding the existing depreciation expression (new §5.5), used by all live views and by the FR-155 freeze; schedule CRUD/assignment/bulk-apply endpoints and horizon parameters on the depreciation report (§6.2); the Depreciation Schedules settings section (§13); fixed-horizon (3/6/12/18/24/36-month) projection design in the report query (§6.2 note); test-scope extensions for AC-13/AC-14 (§19). Changelog in §24.
 
@@ -23,7 +25,7 @@
   - [4.1 Module Layout (NestJS)](#41-module-layout-nestjs)
   - [4.2 Cross-Cutting Concerns](#42-cross-cutting-concerns)
 - [5. Data Model](#5-data-model)
-  - [5.1 Schema (PostgreSQL 16, managed by Prisma migrations)](#51-schema-postgresql-16-managed-by-prisma-migrations)
+  - [5.1 Schema (PostgreSQL 18, managed by Prisma migrations)](#51-schema-postgresql-18-managed-by-prisma-migrations)
   - [5.2 Category-Specific Specs (JSONB with zod discriminated union)](#52-category-specific-specs-jsonb-with-zod-discriminated-union)
   - [5.3 Computed Values](#53-computed-values)
   - [5.4 Status/Assignment Invariants (FR-105)](#54-statusassignment-invariants-fr-105)
@@ -66,12 +68,13 @@
 - [22. Changelog — v1.0 → v1.1](#22-changelog--v10--v11)
 - [23. Changelog — v1.1 → v1.2](#23-changelog--v11--v12)
 - [24. Changelog — v1.2 → v1.3](#24-changelog--v12--v13)
+- [25. Changelog — v1.3 → v1.4](#25-changelog--v13--v14)
 
 ---
 
 ## 1. Overview
 
-This document describes the technical design of the asset management application specified in Requirements v1.6. It covers application architecture, data model, API design, authentication and session handling, background jobs, AWS infrastructure, Terraform layout, CI/CD, observability, and testing. Requirement IDs (FR-xxx, NFR-xxx, INF-xxx, IAC-xxx, CI-xxx, TEC-xxx), decision IDs (DEC-xx), and acceptance-criterion IDs (AC-xx) are referenced where a design decision satisfies a specific requirement.
+This document describes the technical design of the asset management application specified in Requirements v1.7. It covers application architecture, data model, API design, authentication and session handling, background jobs, AWS infrastructure, Terraform layout, CI/CD, observability, and testing. Requirement IDs (FR-xxx, NFR-xxx, INF-xxx, IAC-xxx, CI-xxx, TEC-xxx), decision IDs (DEC-xx), and acceptance-criterion IDs (AC-xx) are referenced where a design decision satisfies a specific requirement.
 
 **Design constraints from requirements:**
 - Single Docker container application (INF-303), external PostgreSQL on RDS (INF-304)
@@ -88,10 +91,10 @@ Requirements v1.0 allowed a Node or Python backend; this design committed to one
 
 | Decision | Choice | Rationale |
 |---|---|---|
-| Backend framework | **NestJS 10 on Node.js 20 LTS (TypeScript)** | Structured module system maps cleanly to the domain (assets, notifications, decommissions); first-class DI simplifies testing; single language across frontend and backend reduces context switching for a small team. |
-| ORM / migrations | **Prisma 5** | Type-safe queries, declarative schema, `prisma migrate deploy` for versioned production migrations. |
-| Frontend | **React 18 + TypeScript + Vite** | SPA compiled to static assets, served by the NestJS process — keeps the single-container constraint. |
-| UI components | **Tailwind CSS + shadcn/ui** | Copy-in components (no runtime dependency lock-in), Tailwind class-based dark mode supports the navy dark theme (NFR-211). |
+| Backend framework | **NestJS 11 on Node.js 24 LTS (TypeScript)** | Structured module system maps cleanly to the domain (assets, notifications, decommissions); first-class DI simplifies testing; single language across frontend and backend reduces context switching for a small team. Versions per TEC-003 (latest LTS/stable). |
+| ORM / migrations | **Prisma 7** (pure-TypeScript engine, `@prisma/adapter-pg` driver adapter; `moduleFormat` pinned to match the NestJS build) | Type-safe queries, declarative schema, `prisma migrate deploy` for versioned production migrations; the v7 TypeScript engine removes the Rust binary from the image and improves cold starts. |
+| Frontend | **React 19 + TypeScript + Vite** | SPA compiled to static assets, served by the NestJS process — keeps the single-container constraint. |
+| UI components | **Tailwind CSS 4 + shadcn/ui** | Copy-in components (no runtime dependency lock-in), Tailwind class-based dark mode supports the navy dark theme (NFR-211). |
 | Client data layer | **TanStack Query v5** | Server-state caching, request deduplication, optimistic updates for acknowledge/clear actions. |
 | Charts | **Recharts** | React-native composition, sufficient for the chart types in FR-131/FR-136. |
 | Session store | **PostgreSQL via `connect-pg-simple` + `express-session`** | Avoids adding Redis; at 3–5 users, Postgres-backed sessions are more than adequate and keep the footprint to one container + RDS. |
@@ -99,7 +102,7 @@ Requirements v1.0 allowed a Node or Python backend; this design committed to one
 | Scheduler | **`@nestjs/schedule` (cron) with a Postgres advisory lock** | Daily notification evaluation and Workspace sync run in-process; the advisory lock prevents double execution if the service ever scales to 2 tasks. |
 | Email | **AWS SDK v3 (`@aws-sdk/client-sesv2`)** | SES for notification email (FR-143). |
 | File scanning | **ClamAV in an S3-triggered Lambda** | Running `clamd` inside the app container would exceed the 1 GB task memory budget (virus definitions alone consume ~1 GB+). An asynchronous Lambda scan keeps the app container lean and satisfies FR-123. See Section 12. |
-| Validation | **zod** on all request DTOs | Schema validation at the API boundary (NFR-200). |
+| Validation | **zod 4** on all request DTOs | Schema validation at the API boundary (NFR-200). |
 | SMB client (log export) | **`@marsaud/smb2`** (pure-JS SMB2 client) | No native binaries or shell dependencies — works in the distroless runtime; used only by the NFR-227 export job when an SMB destination is configured (FR-182). |
 | App-level metrics | **CloudWatch Embedded Metric Format** (`aws-embedded-metrics`) | Emits per-route latency percentiles and error-rate metrics from log lines (NFR-226) without a metrics sidecar or agent. |
 
@@ -123,7 +126,7 @@ Requirements v1.0 allowed a Node or Python backend; this design committed to one
                                 │      │5432/TLS  │         │                │
                                 │  ┌───▼────────┐ │   ┌─────▼─────────┐      │
                                 │  │ RDS        │ │   │ VPC endpoints │      │
-                                │  │ Postgres 16│ │   │ S3 (gateway)  │      │
+                                │  │ Postgres 18│ │   │ S3 (gateway)  │      │
                                 │  │ (private DB│ │   │ SecretsMgr,   │      │
                                 │  │  subnets)  │ │   │ ECR, Logs (if)│      │
                                 │  └────────────┘ │   └───────────────┘      │
@@ -181,9 +184,9 @@ src/
 
 ## 5. Data Model
 
-### 5.1 Schema (PostgreSQL 16, managed by Prisma migrations)
+### 5.1 Schema (PostgreSQL 18, managed by Prisma migrations)
 
-Types below use Postgres notation. All tables have `id UUID PK DEFAULT gen_random_uuid()`, `created_at`, `updated_at` unless noted. Monetary values are `NUMERIC(12,2)` — never floats.
+Types below use Postgres notation. All tables have `id UUID PK DEFAULT uuidv7()` (native in PostgreSQL 18 — time-ordered UUIDs give sequential index locality), `created_at`, `updated_at` unless noted. Monetary values are `NUMERIC(12,2)` — never floats.
 
 ```sql
 -- Application users (from SSO)
@@ -613,7 +616,7 @@ src/
 └── lib/            # api client (fetch wrapper w/ CSRF header), formatters
 ```
 
-React Router v6 routes: `/` (dashboard), `/assets`, `/assets/:id`, `/assets/new`, `/reports/:reportKey`, `/settings/*` (guarded client-side by role from `/api/v1/me`; server enforces regardless), `/profile`, `/login`.
+React Router v7 (library mode) routes: `/` (dashboard), `/assets`, `/assets/:id`, `/assets/new`, `/reports/:reportKey`, `/settings/*` (guarded client-side by role from `/api/v1/me`; server enforces regardless), `/profile`, `/login`.
 
 ### 11.2 Layout (FR-130, FR-175)
 
@@ -728,7 +731,7 @@ The shared `DataTable` component (TanStack Table) provides column sorting, filte
   ```
   Vite production builds emit no inline scripts, so no nonces/`unsafe-inline` are needed. `connect-src` includes the S3 bucket origin for direct uploads.
 - **XSS:** React output encoding; `dangerouslySetInnerHTML` banned via ESLint rule (`react/no-danger`); no rich-text fields in v1 (notes render as plain text).
-- **Container hardening:** multi-stage build (`node:20-alpine` build → `gcr.io/distroless/nodejs20-debian12` runtime), non-root `USER`, read-only root filesystem with a tmpfs mount for `/tmp`, no shell in the runtime image.
+- **Container hardening:** multi-stage build (`node:24-alpine` build → `gcr.io/distroless/nodejs24-debian12` runtime), non-root `USER`, read-only root filesystem with a tmpfs mount for `/tmp`, no shell in the runtime image.
 - **Rate limiting:** `@nestjs/throttler` — 300 req/min per session globally; 10 req/min on auth endpoints.
 - **Data at rest:** RDS (KMS), S3 (SSE-KMS), Secrets Manager (KMS), CloudWatch Logs (KMS) — all with a customer-managed key.
 - **DB transport:** Prisma connection string with `sslmode=verify-full` and the RDS CA bundle baked into the image; `rds.force_ssl=1` parameter group.
@@ -771,7 +774,7 @@ The shared `DataTable` component (TanStack Table) provides column sorting, filte
 
 - **ECS Fargate:** cluster with one service; task = 0.5 vCPU / 1 GB (INF-303); `desiredCount=1`, deployment `minimumHealthyPercent=100 / maximumPercent=200` (new task healthy before old drains — zero-downtime deploys); circuit breaker with automatic rollback enabled. ECS Exec enabled but gated by IAM and logged.
 - **ALB:** HTTPS listener with ACM cert, `ELBSecurityPolicy-TLS13-1-2-2021-06` (INF-302); target group health check `GET /healthz`, healthy threshold 2, interval 15 s; idle timeout 60 s.
-- **RDS:** PostgreSQL 16, `db.t4g.micro`, 20 GB gp3 with autoscaling ceiling 50 GB, single-AZ, 7-day automated backups + daily snapshot copy, deletion protection, Performance Insights (free tier), parameter group with `rds.force_ssl=1` (INF-304, NFR-221).
+- **RDS:** PostgreSQL 18, `db.t4g.micro`, 20 GB gp3 with autoscaling ceiling 50 GB, single-AZ, 7-day automated backups + daily snapshot copy, deletion protection, Performance Insights (free tier), parameter group with `rds.force_ssl=1` (INF-304, NFR-221).
 - **Migrations:** container entrypoint runs `prisma migrate deploy` before starting the server, guarded by Prisma's built-in migration lock. Acceptable for a single-task service; revisit if scaled.
 - **Estimated monthly cost (us-east-1, approximate):** NAT GW ~$33 + ALB ~$18 + Fargate ~$18 + RDS ~$13 + interface endpoints ~$22 + S3/SES/Secrets/logs < $5 ≈ **$105–115/month**. Interface endpoints are the main discretionary line item; dropping them in favor of NAT-only egress saves ~$20/month at a minor architectural cost — decision left to review.
 
@@ -819,7 +822,7 @@ jobs:
   lint-sast:      ESLint, tsc --noEmit, semgrep (p/owasp-top-ten + p/typescript), gitleaks
   deps:           npm audit --audit-level=high, trivy fs --scanners vuln .
   unit:           vitest (frontend) + jest (backend), coverage gate ≥80% changed lines
-  integration:    jest + Postgres 16 service container, prisma migrate deploy,
+  integration:    jest + Postgres 18 service container, prisma migrate deploy,
                   API contract tests against generated OpenAPI spec
   build:          docker build (multi-stage), tag {git-sha}
   image-scan:     trivy image --severity HIGH,CRITICAL --exit-code 1
@@ -982,3 +985,19 @@ Rebase on Requirements v1.6 (FinOps — see its §21 for requirement-side ration
 6. **§11.4** — asset-list `DataTable` gains row multi-select and a bulk-actions bar for schedule apply/clear.
 7. **§13** — Depreciation Schedules settings section (management UI over the relational tables, usage visibility, one-per-category control, FR-180 #5 fallback cross-reference).
 8. **§19** — unit scope: boundary tests per parameter source incl. percentage residuals (AC-13); integration scope: precedence matrix, bulk-apply skip reporting, archive guards, horizon-projection fixtures with residual floor and subtotal consistency (AC-14), lifecycle/notification invariance (DEC-07).
+
+---
+
+## 25. Changelog — v1.3 → v1.4
+
+Rebase on Requirements v1.7 (stack modernization — see its §22). Version updates only; no architectural, schema-shape, or API changes.
+
+1. **Header/§1** — rebased on Requirements v1.7.
+2. **§2** — backend framework **NestJS 11 on Node.js 24 LTS**; ORM **Prisma 7** (pure-TypeScript engine, `@prisma/adapter-pg` driver adapter, `moduleFormat` pinned to the NestJS build format); frontend **React 19**; UI **Tailwind CSS 4**; validation **zod 4**. Rationale columns note TEC-003.
+3. **§3 diagram** — Postgres 16 → 18.
+4. **§5.1** — schema targets **PostgreSQL 18**; UUID PK default changes from `gen_random_uuid()` to native **`uuidv7()`** (time-ordered UUIDs → sequential index locality; PostgreSQL 18 feature). No column, constraint, or table changes.
+5. **§11.1** — router is **React Router v7** in library mode (route table unchanged).
+6. **§14** — container images: `node:24-alpine` build stage → `gcr.io/distroless/nodejs24-debian12` runtime.
+7. **§15.3** — RDS engine version PostgreSQL 18 (`db.t4g.micro` and all other parameters unchanged).
+8. **§19** — integration suite runs against a **Postgres 18** service container.
+9. All PostgreSQL-specific mechanisms the design depends on (CITEXT, partial/expression indexes, advisory locks, `ON CONFLICT` dedupe, `connect-pg-simple` sessions) are unchanged in PostgreSQL 18.

@@ -1,10 +1,12 @@
 # Asset Management Application — Task Breakdown Document
 
-**Document version:** 1.3
+**Document version:** 1.4
 **Status:** Baseline for implementation
-**Based on:** Requirements Document v1.6, Design Document v1.3
-**Supersedes:** v1.2 (based on Requirements v1.5 / Design v1.2)
+**Based on:** Requirements Document v1.7, Design Document v1.4
+**Supersedes:** v1.3 (based on Requirements v1.6 / Design v1.3)
 **Audience:** Development team, DevOps, project lead
+
+**Revision summary (v1.3 → v1.4):** rebased on Requirements v1.7 / Design v1.4 (stack modernization, TEC-003). Version references updated in P0-02 (NestJS 11), P0-03 (React 19, React Router v7), P0-04 (`node:24-alpine` build image, Postgres 18 compose service), and P1-05 (RDS PostgreSQL 18). No scope or estimate changes — totals stand at 126.5 engineer-days. Changelog in §18.
 
 **Revision summary (v1.2 → v1.3):** rebased on Requirements v1.6 / Design v1.3 (FinOps). New task P4-09 (depreciation schedule schema, CRUD/assignment/bulk APIs, effective-schedule resolution — FR-112, D§5.5). Scope added to P4-05 (parameter-source boundary tests incl. percentage residuals), P4-06 (asset-list multi-select + bulk schedule actions), P4-08 (effective-schedule display + assignment control), P7-03 (fixed-horizon projections and schedule columns on the depreciation report — FR-135 #4/AC-14), P8-05 (Depreciation Schedules settings section — FR-180 #7), P9-01/P9-02 (schedule fixtures; AC-13/AC-14 integration coverage). Estimates: +6 days (total 126.5). Changelog in §17.
 
@@ -36,6 +38,7 @@
 - [15. Changelog — v1.0 → v1.1](#15-changelog--v10--v11)
 - [16. Changelog — v1.1 → v1.2](#16-changelog--v11--v12)
 - [17. Changelog — v1.2 → v1.3](#17-changelog--v12--v13)
+- [18. Changelog — v1.3 → v1.4](#18-changelog--v13--v14)
 
 ---
 
@@ -74,9 +77,9 @@
 | ID | Task | Description & acceptance criteria | Depends on | Est. | Refs |
 |---|---|---|---|---|---|
 | P0-01 | Create repositories and branch protection | Single monorepo (`app/`, `infra/`, `.github/workflows/`). Branch protection on `main`: required reviews, required status checks, no force-push. **AC:** direct push to `main` rejected. | — | 0.5 | CI-412 |
-| P0-02 | Scaffold backend | NestJS 10 + TypeScript, module skeleton per D§4.1, Prisma initialized, `/healthz` and `/readyz` endpoints. **AC:** `npm run start` serves health endpoints; `readyz` returns 503 without DB. | P0-01 | 1 | D§4.1 |
-| P0-03 | Scaffold frontend | React 18 + Vite + TypeScript, Tailwind, shadcn/ui, TanStack Query, React Router v6, directory layout per D§11.1. Vite build output served by NestJS static middleware. **AC:** production build served from the Nest process at `/`. | P0-01 | 1 | D§11.1 |
-| P0-04 | Dockerfile and local compose | Multi-stage build (`node:20-alpine` → distroless), non-root user, read-only rootfs with `/tmp` tmpfs. `docker-compose.yml` with app + Postgres 16 for local dev. **AC:** `docker compose up` yields a working app; container runs as non-root (verified with `docker inspect`). | P0-02, P0-03 | 1 | NFR-200, D§14 |
+| P0-02 | Scaffold backend | NestJS 11 + TypeScript, module skeleton per D§4.1, Prisma 7 initialized (`@prisma/adapter-pg` driver adapter), `/healthz` and `/readyz` endpoints. **AC:** `npm run start` serves health endpoints; `readyz` returns 503 without DB. | P0-01 | 1 | D§4.1 |
+| P0-03 | Scaffold frontend | React 19 + Vite + TypeScript, Tailwind CSS 4, shadcn/ui, TanStack Query, React Router v7, directory layout per D§11.1. Vite build output served by NestJS static middleware. **AC:** production build served from the Nest process at `/`. | P0-01 | 1 | D§11.1 |
+| P0-04 | Dockerfile and local compose | Multi-stage build (`node:24-alpine` → distroless `nodejs24`), non-root user, read-only rootfs with `/tmp` tmpfs. `docker-compose.yml` with app + Postgres 18 for local dev. **AC:** `docker compose up` yields a working app; container runs as non-root (verified with `docker inspect`). | P0-02, P0-03 | 1 | NFR-200, D§14 |
 | P0-05 | Lint/format/test baseline | ESLint (incl. `react/no-danger` as error), Prettier, Jest (backend), Vitest (frontend), tsc strict mode. **AC:** all run in one `npm run verify` command. | P0-02, P0-03 | 0.5 | D§14 |
 | P0-06 | CI pipeline v1 (app-ci.yml) | Jobs: lint-sast (ESLint, tsc, Semgrep `p/owasp-top-ten` + `p/typescript`, gitleaks), deps (npm audit, Trivy fs), unit, build, image-scan (Trivy image). Publish job stubbed. **AC:** pipeline green on a trivial PR; a deliberately committed fake secret fails gitleaks. | P0-04, P0-05 | 1.5 | CI-405 |
 | P0-07 | Error format, logging, request tracing | RFC 7807 problem-details exception filter with the **stable business-error `type` catalog and field-level validation errors (NFR-215 #1/#2)**; pino JSON logging with `traceId` per request, **per-environment levels, logger-enforced redaction (secrets/PII paths), unhandled-exception capture correlated to the response `traceId` (NFR-225)**; **request-latency interceptor + EMF per-route metrics, slow-request (1 s) and slow-query (500 ms) warns (NFR-226)**; global zod validation pipe with `strict()` schemas. **AC:** malformed request returns problem-details with 400 and field errors; forced exception emits one `error` log whose stack and `traceId` match the response; redaction unit test passes on a secret/PII payload; every log line carries `traceId`. | P0-02 | 2 | NFR-215/225/226, D§4.2, D§18 |
@@ -94,7 +97,7 @@
 | P1-02 | Network module | VPC `10.20.0.0/22`, public/app/DB subnets per D§15.1, single NAT GW, route tables (DB subnets: no NAT route), S3 gateway endpoint, interface endpoints for Secrets Manager, ECR api/dkr, CloudWatch Logs. **AC:** Checkov clean; route table for DB subnets contains no 0.0.0.0/0 route. | P1-01 | 2 | INF-300/301, D§15.1 |
 | P1-03 | Security groups | `alb-sg`, `app-sg`, `db-sg`, `vpce-sg` exactly per D§15.2. **AC:** Terratest plan assertion: no ingress from 0.0.0.0/0 except ALB 443/80. | P1-02 | 0.5 | INF-305 |
 | P1-04 | ACM + Route 53 + ALB module | ACM certificate with DNS validation, ALB with HTTPS listener (`ELBSecurityPolicy-TLS13-1-2-2021-06`), HTTP→HTTPS redirect, target group with `/healthz` check. Blocked on domain confirmation (Design open item 2). **AC:** `openssl s_client` negotiates TLS 1.3; HTTP request returns 301 to HTTPS. | P1-02, P1-03 | 1.5 | INF-302 |
-| P1-05 | RDS module | PostgreSQL 16, `db.t4g.micro`, gp3 20 GB (autoscale ceiling 50 GB), KMS encryption, `rds.force_ssl=1` parameter group, 7-day backups, deletion protection, not publicly accessible, Performance Insights. **AC:** connection without TLS is refused; plan-test asserts `publicly_accessible=false`. | P1-02, P1-03 | 1 | INF-304 |
+| P1-05 | RDS module | PostgreSQL 18, `db.t4g.micro`, gp3 20 GB (autoscale ceiling 50 GB), KMS encryption, `rds.force_ssl=1` parameter group, 7-day backups, deletion protection, not publicly accessible, Performance Insights. **AC:** connection without TLS is refused; plan-test asserts `publicly_accessible=false`. | P1-02, P1-03 | 1 | INF-304 |
 | P1-06 | Secrets module | Secret shells + `random_password` for DB master credential written to Secrets Manager; secrets for session key, OIDC clients, AI keys, Workspace key created empty. **AC:** no secret value appears in plan output or repo. | P1-01 | 0.5 | NFR-204, D§13 |
 | P1-07 | ECS module | Cluster, task definition (0.5 vCPU/1 GB, secrets injected by ARN, awslogs driver), service (`desiredCount=1`, min 100%/max 200%, circuit breaker + rollback), task role and execution role with least-privilege policies (S3 prefix-scoped, Secrets Manager ARN-scoped, SES send). ECS Exec enabled, IAM-gated. **AC:** service reaches steady state with a placeholder image; task role cannot read secrets outside its ARN prefix (tested with `aws sts` + explicit deny check). | P1-04, P1-05, P1-06 | 2 | INF-303/306, D§15.3 |
 | P1-08 | S3 attachments bucket module | Block public access, SSE-KMS, versioning, TLS-only bucket policy, lifecycle to IA at 90 days, **noncurrent-version expiration at 30 days + expired-delete-marker cleanup (NFR-207 purge, D§12)**, quarantine prefix with deny-read policy. **AC:** unauthenticated GET returns 403; Checkov clean; lifecycle rules present in plan. | P1-01 | 0.5 | INF-307, NFR-207 |
@@ -339,3 +342,15 @@ Rebase on Requirements v1.6 / Design v1.3 (FinOps — see Requirements §21 and 
 7. **P8-05** (+0.5d) — Depreciation Schedules settings section (FR-180 #7) reusing P4-09 APIs; AC extended to one-per-category and archive-guard checks.
 8. **P9-01/P9-02** (+0.5d combined) — schedule seed fixtures (both residual types, category + asset assignments, residual-floor case); integration coverage for AC-13/AC-14.
 9. **Totals** — P4 18, P7 11.5, P8 25.5, P9 12.5; grand total **126.5 engineer-days** (+6); calendar estimate 13–15 weeks. Critical path gains P4-09 before P7-03.
+
+---
+
+## 18. Changelog — v1.3 → v1.4
+
+Rebase on Requirements v1.7 / Design v1.4 (stack modernization, TEC-003 — see Requirements §22 and Design §25).
+
+1. **P0-02** — NestJS 11; Prisma 7 initialized with the `@prisma/adapter-pg` driver adapter.
+2. **P0-03** — React 19, Tailwind CSS 4, React Router v7.
+3. **P0-04** — build image `node:24-alpine`, runtime distroless `nodejs24`; compose database service Postgres 18.
+4. **P1-05** — RDS engine PostgreSQL 18.
+5. **Totals unchanged** — no scope or estimate changes; grand total remains **126.5 engineer-days**, calendar estimate 13–15 weeks, critical path unchanged.

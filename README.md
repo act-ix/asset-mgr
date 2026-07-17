@@ -2,7 +2,7 @@
 
 An internal web application for tracking physical corporate devices — smartphones, tablets, laptops, and desktops — including purchase and warranty details, employee assignment, straight-line depreciation, lifecycle status, notifications, and decommissioning.
 
-**Project status:** Pre-development. Requirements (v1.6), design (v1.3), and task breakdown (v1.3) are baselined and ready for implementation. No application code exists yet.
+**Project status:** Pre-development. Requirements (v1.7), design (v1.4), and task breakdown (v1.4) are baselined and ready for implementation. No application code exists yet.
 
 ---
 
@@ -57,10 +57,10 @@ All three documents are baselined and are the authoritative sources for implemen
 
 | Document | Purpose |
 |---|---|
-| [Requirements](docs/requirements.md) (v1.6) | Functional (FR), non-functional (NFR), infrastructure (INF), IaC (IAC), and CI/CD (CI) requirements; acceptance criteria AC-01…AC-14; normative decisions DEC-01…DEC-07; error-handling/logging NFRs, logging destinations, the first-run setup workflow, and FinOps depreciation schedules (FR-112) |
-| [Design](docs/design.md) (v1.3) | Architecture, data model (authoritative schema), API design, auth/session handling, background jobs, setup-workflow design (§13a), schedule-resolution design (§5.5), AWS infrastructure, Terraform layout, CI/CD, observability, testing |
-| [Task Breakdown](docs/tasks.md) (v1.3) | Phased implementation plan (P0–P10), milestones M1–M5, estimates (126.5 engineer-days), critical path, and external blockers |
-| [Test Plan](docs/testplan.md) (v1.1) | Requirement-to-test traceability matrix (the inverse view: requirement → owning suite → test/evidence), non-automatable evidence procedures, and the M5 release-record process |
+| [Requirements](docs/requirements.md) (v1.7) | Functional (FR), non-functional (NFR), infrastructure (INF), IaC (IAC), and CI/CD (CI) requirements; acceptance criteria AC-01…AC-14; normative decisions DEC-01…DEC-07; error-handling/logging NFRs, logging destinations, the first-run setup workflow, FinOps depreciation schedules (FR-112), and the version-currency policy (TEC-003) |
+| [Design](docs/design.md) (v1.4) | Architecture, data model (authoritative schema), API design, auth/session handling, background jobs, setup-workflow design (§13a), schedule-resolution design (§5.5), AWS infrastructure, Terraform layout, CI/CD, observability, testing |
+| [Task Breakdown](docs/tasks.md) (v1.4) | Phased implementation plan (P0–P10), milestones M1–M5, estimates (126.5 engineer-days), critical path, and external blockers |
+| [Test Plan](docs/testplan.md) (v1.2) | Requirement-to-test traceability matrix (the inverse view: requirement → owning suite → test/evidence), non-automatable evidence procedures, and the M5 release-record process |
 
 Requirement IDs (e.g., `FR-110`), design sections (`D§5.1`), and task IDs (`P4-01`) are cross-referenced throughout; use them in commits and PRs for traceability.
 
@@ -72,16 +72,16 @@ The stack is committed per TEC-002 / DEC-05 — changes require a change request
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 18 + TypeScript, Vite, Tailwind CSS + shadcn/ui, TanStack Query v5, Recharts |
-| Backend | Node.js 20 LTS, NestJS 10 (TypeScript), zod validation |
-| ORM / migrations | Prisma 5 (versioned schema migrations) |
-| Database | PostgreSQL 16 on AWS RDS |
+| Frontend | React 19 + TypeScript, Vite, Tailwind CSS 4 + shadcn/ui, TanStack Query v5, Recharts |
+| Backend | Node.js 24 LTS, NestJS 11 (TypeScript), zod 4 validation |
+| ORM / migrations | Prisma 7 (pure-TypeScript engine, `@prisma/adapter-pg`, versioned schema migrations) |
+| Database | PostgreSQL 18 on AWS RDS |
 | Auth | OpenID Connect (Authorization Code + PKCE) via `openid-client` — Google Identity and Microsoft Entra ID |
 | Sessions | Server-side sessions in Postgres (`express-session` + `connect-pg-simple`) |
 | File storage | AWS S3 with SSE-KMS; ClamAV scanning via Lambda |
 | Email | AWS SES (`@aws-sdk/client-sesv2`) |
 | Container | Single Docker image, multi-stage build, distroless runtime, non-root, deployed on ECS Fargate |
-| IaC | Terraform ≥ 1.7 |
+| IaC | Terraform ≥ 1.12 |
 | CI/CD | GitHub Actions with OIDC federation to AWS (no long-lived keys) |
 
 ## Architecture
@@ -94,7 +94,7 @@ Browser ──HTTPS/TLS 1.3──> ALB (public subnets)
                     ECS Fargate task (1×, 0.5 vCPU / 1 GB)
                     (private app subnets, egress via NAT)
                              │
-                    RDS PostgreSQL 16 (private DB subnets, no NAT route)
+                    RDS PostgreSQL 18 (private DB subnets, no NAT route)
 
 Supporting: S3 (attachments) ──event──> Lambda (ClamAV)
             Secrets Manager · SES · CloudWatch · ECR · KMS · VPC endpoints
@@ -159,7 +159,7 @@ asset-mgr/
 
 > Tooling is established in Phase 0 (P0-02…P0-05); the steps below reflect the committed design and will apply once scaffolding lands.
 
-Prerequisites: Node.js 20 LTS, Docker + Docker Compose.
+Prerequisites: Node.js 24 LTS, Docker + Docker Compose.
 
 ```bash
 # install dependencies
@@ -168,7 +168,7 @@ npm install
 # copy the environment template (gitignored .env for local secrets)
 cp .env.example .env
 
-# start the app + PostgreSQL 16 locally
+# start the app + PostgreSQL 18 locally
 docker compose up
 
 # lint, type-check, and run all tests in one command
@@ -233,8 +233,8 @@ Normative decisions from [Requirements §15](docs/requirements.md#15-decisions-f
 - **DEC-02** — Straight-line depreciation to a configurable global residual value, default $0.00.
 - **DEC-03** — Email goes directly through AWS SES with a company-owned sending identity; no corporate mail relay.
 - **DEC-04** — The "Assigned to" list comes solely from the Google Workspace directory import; SSO accounts are not merged into it.
-- **DEC-05** — Backend is Node.js 20 LTS + NestJS 10 + Prisma 5.
-- **DEC-06** — Single relational engine: PostgreSQL 16 on RDS; JSON-document storage, DynamoDB, and MySQL were considered and rejected (JSONB is used only for category-specific asset specs).
+- **DEC-05** — Backend is Node.js LTS + NestJS + Prisma; versions track TEC-003 (currently Node 24 LTS, NestJS 11, Prisma 7).
+- **DEC-06** — Single relational engine: PostgreSQL on RDS (currently 18 per TEC-003); JSON-document storage, DynamoDB, and MySQL were considered and rejected (JSONB is used only for category-specific asset specs).
 - **DEC-07** — Depreciation schedules (FR-112) govern valuation only; lifecycle completion and notifications stay on the single global lifecycle duration. Straight-line remains the only v1 method (the schedule object is method-extensible).
 
 ## Open Items

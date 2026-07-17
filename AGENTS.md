@@ -8,14 +8,16 @@ The baselined documents govern all work. If code and docs disagree, the docs win
 
 | Document | Version | Governs |
 |---|---|---|
-| `docs/requirements.md` | v1.6 | What to build (FR/NFR/INF/IAC/CI/TEC IDs, AC-01…AC-14, DEC-01…DEC-07) |
-| `docs/design.md` | v1.3 | How to build it (schema D§5, API D§6, auth D§7, setup workflow D§13a) |
-| `docs/tasks.md` | v1.3 | Work breakdown (P0-xx…P10-xx), dependencies, per-task acceptance criteria |
-| `docs/testplan.md` | v1.1 | Requirement → test traceability matrix; M5 evidence procedure |
+| `docs/requirements.md` | v1.7 | What to build (FR/NFR/INF/IAC/CI/TEC IDs, AC-01…AC-14, DEC-01…DEC-07) |
+| `docs/design.md` | v1.4 | How to build it (schema D§5, API D§6, auth D§7, setup workflow D§13a) |
+| `docs/tasks.md` | v1.4 | Work breakdown (P0-xx…P10-xx), dependencies, per-task acceptance criteria |
+| `docs/testplan.md` | v1.2 | Requirement → test traceability matrix; M5 evidence procedure |
 
 Precedence within requirements: the FR-165 role matrix is authoritative over any narrative text; Design §5 is the authoritative schema (Requirements §13 is informative only).
 
 ## 2. Working on a Task
+
+> **TEMPORARY WORKING MODE (single-agent phase, stakeholder-approved 2026-07-17):** while development is single-threaded (one agent, no parallel work), committing **directly to `main`** is permitted — the branch/PR flow below is suspended. Commit messages must still cite task and requirement IDs, and every other rule in this file (tests, scanners, testplan updates, guardrails) still applies in full. **This exception expires the moment parallel agents are introduced: before starting any parallel work, remind the stakeholder to restore branch protection on `main` and revert to the one-task-one-branch-one-PR flow.**
 
 - Work **one task ID at a time** (e.g., `P4-04`). Read the task row, its `Refs` (requirement IDs + design sections), and its dependencies before coding. Do not start a task whose dependencies are not merged.
 - Branch naming: `p4-04-asset-api` (task ID + short slug). One task = one branch = one PR, squash-merged.
@@ -39,7 +41,7 @@ docs/                 # the four baselines + README source material
 
 ## 4. Hard Rules (non-negotiable)
 
-**Stack (TEC-002, DEC-05/06):** Node 20 LTS, NestJS 10, TypeScript strict, Prisma 5, PostgreSQL 16 only (no MySQL, no DynamoDB, no engine abstraction), React 18 + Vite, Tailwind + shadcn/ui, TanStack Query v5, Recharts, zod. Do not add databases, ORMs, state libraries, or UI kits.
+**Stack (TEC-002/003, DEC-05/06):** Node 24 LTS, NestJS 11, TypeScript strict, Prisma 7 (`@prisma/adapter-pg`), PostgreSQL 18 only (no MySQL, no DynamoDB, no engine abstraction), React 19 + Vite, Tailwind CSS 4 + shadcn/ui, TanStack Query v5, Recharts, zod 4. Versions track the latest stable per TEC-003 — a major-version change after scaffold is a change request. Do not add databases, ORMs, state libraries, or UI kits.
 
 **Security:**
 - No secrets anywhere in the repo, images, Terraform values, or task-definition plain `environment` — secrets live in AWS Secrets Manager only (NFR-204). `.env` is gitignored; `.env.example` carries keys with empty values.
@@ -82,7 +84,7 @@ docs/                 # the four baselines + README source material
 - Coverage gate: ≥ 80% on changed code (CI-405). Integration suite must stay under 10 minutes in CI (P9-02 AC).
 - Boundary cases that must always be covered when touching depreciation/notifications: months 0, L−1, L, L+1, for default and non-default `L`/`R`; every notification interval; the missed-day catch-up scenario.
 - E2E covers AC-01…AC-07 plus wizard modes and error boundaries; AC-11/AC-12 live at the integration layer; AC-08…AC-10 are pipeline evidence — do not duplicate pipeline evidence as E2E tests.
-- Local verification: `npm run verify` (lint + typecheck + unit) must pass before pushing; `docker compose up` gives app + Postgres 16 for integration work.
+- Local verification: `npm run verify` (lint + typecheck + unit) must pass before pushing; `docker compose up` gives app + Postgres 18 for integration work.
 
 ## 7. Frontend Conventions
 
@@ -93,7 +95,7 @@ docs/                 # the four baselines + README source material
 
 ## 8. Infrastructure Conventions
 
-- Terraform ≥ 1.7, modules per D§16; `terraform fmt`, `validate`, `tflint`, Checkov must pass (IAC-403). Tag via provider `default_tags` (IAC-402).
+- Terraform ≥ 1.12 (developed on 1.15.x), modules per D§16; `terraform fmt`, `validate`, `tflint`, Checkov must pass (IAC-403). Tag via provider `default_tags` (IAC-402).
 - Never widen a security group or IAM policy to make something work — the SG/IAM specs in D§15.2/D§16 are normative; plan-tests will fail violations (and if they don't, that's a missing plan-test).
 - CI/CD auth is GitHub OIDC → STS only; adding an AWS key to GitHub Secrets is always wrong (CI-412).
 - The generated runtime IAM policy and the Terraform task-role policy share one template (D§16) — change them together or not at all.
