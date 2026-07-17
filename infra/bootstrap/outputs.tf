@@ -12,3 +12,11 @@ output "state_kms_key_arn" {
   description = "KMS key encrypting the state bucket"
   value       = aws_kms_key.tfstate.arn
 }
+
+output "gha_app_push_role_arn" {
+  value = module.github_oidc.app_push_role_arn
+}
+
+output "gha_infra_apply_role_arn" {
+  value = module.github_oidc.infra_apply_role_arn
+}

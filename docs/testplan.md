@@ -240,7 +240,7 @@ This document provides the **inverse view** the other baselines do not: for ever
 | CI-405 | Pipeline | AC-08 | P0-06/P9-04 (deliberately broken control fails its gate) | app-ci.yml (lint-sast/deps/unit/build/image-scan); negative test: run 29600976610 failed at gitleaks on planted canonical AWS key; green path: run 29600977241 | Partial (P0-06 done 2026-07-17; coverage-diff gate + ZAP land P9-02/P9-04) |
 | CI-410 | Pipeline | AC-09 | P2-02 (no infra run after failed app run) | — | Planned |
 | CI-411 | Pipeline | — | P9-05 (each assertion fails on a broken plan) | — | Planned |
-| CI-412 | Inspection + Pipeline | AC-08 | GitHub Secrets inventory; OIDC assumption in run logs | — | Planned |
+| CI-412 | Inspection + Pipeline | AC-08 | GitHub Secrets inventory; OIDC assumption in run logs | Interim (P1-09, 2026-07-17): `oidc-federation-check` — run 29619840492 (main) assumed both `gha-app-push` and `gha-infra-apply` via OIDC→STS; run 29619891161 (non-main branch) denied by trust policy. Trust pins exact repo+branch sub (classic + GitHub ID-annotated forms); permissions boundary denies IAM user/key creation. No AWS keys in GitHub Secrets | Partial |
 
 ## 6. Non-Automatable Verification (Inspection / Demonstration / Analysis)
 

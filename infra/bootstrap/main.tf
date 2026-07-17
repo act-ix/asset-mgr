@@ -139,6 +139,22 @@ resource "aws_s3_bucket_policy" "tfstate" {
   depends_on = [aws_s3_bucket_public_access_block.tfstate]
 }
 
+# GitHub OIDC federation is account-global (one provider, one role pair
+# shared by all envs), so it lives here rather than in envs/* (P1-09).
+module "github_oidc" {
+  source = "../modules/iam-github-oidc"
+
+  github_repo = "act-ix/asset-mgr"
+
+  # GitHub issues ID-annotated sub claims for this repo (verified via
+  # /actions/oidc/customization/sub on 2026-07-17).
+  github_repo_immutable = "act-ix@1489259/asset-mgr@1303594825"
+  deploy_branch         = "main"
+  name_prefix           = var.project
+  state_bucket_arn      = aws_s3_bucket.tfstate.arn
+  lock_table_arn        = aws_dynamodb_table.tf_lock.arn
+}
+
 resource "aws_dynamodb_table" "tf_lock" {
   #checkov:skip=CKV_AWS_119:Lock table stores only opaque lock IDs — no sensitive data; AWS-owned SSE is sufficient
   name         = "${var.project}-tf-lock"

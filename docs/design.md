@@ -802,7 +802,7 @@ infra/
 ```
 
 - State: S3 backend per env (`env/dev/terraform.tfstate`), SSE-KMS, DynamoDB locking (IAC-401).
-- DB master password: `random_password` → `aws_secretsmanager_secret_version`; marked `sensitive`; state bucket access restricted to the deploy role and break-glass admins.
+- DB master password: ~~`random_password` → `aws_secretsmanager_secret_version`; marked `sensitive`~~ *(amended 2026-07-17, stakeholder approved with P1-06): RDS-managed via `manage_master_user_password` with the secrets CMK — the value never exists in Terraform code, plan, or state.* State bucket access restricted to the deploy role and break-glass admins.
 - Two GitHub deploy roles: `gha-app-push` (ECR push + ECS service update + PassRole on task roles only) and `gha-infra-apply` (broader, but bounded by a permissions boundary denying IAM user/key creation) — least privilege per NFR-205.
 - Tagging enforced via `default_tags` on the provider (IAC-402).
 - **v1.2 task-role additions:** `logs:CreateLogGroup`/`logs:PutRetentionPolicy` scoped to the `/ecs/asset-mgmt/*` prefix (FR-183 CloudWatch provisioning); `secretsmanager` read/put on the log-destination and setup-token ARNs; `sts:AssumeRole` allowed only when the automatic-setup role ARN is supplied (the trust policy of that role names the task role — §13a). The attachments bucket remains Terraform-created (P1-08); the wizard's bucket provisioner normally verifies it, and creates it only under the automatic-mode temporary credentials.
