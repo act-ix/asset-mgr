@@ -1,0 +1,257 @@
+# Infra pipeline (P2-02, CI-410/411/412; D§17.2). Deploys envs/dev.
+#
+# Triggers:
+#   - workflow_run on app-ci success on main (app change -> deploy new image)
+#   - push to main touching infra/** (infra-only change -> keep current image)
+#   - workflow_dispatch (manual re-run)
+# The gate job blocks the workflow_run path when app-ci failed (CI-410).
+#
+# Auth: OIDC -> gha-infra-apply everywhere (CI-412) — no AWS keys in GitHub.
+# The apply job sits in the 'dev' GitHub Environment (no required reviewers
+# during the single-agent dev phase; prod gets a reviewer-gated environment
+# at P10-02).
+name: infra-cd
+
+on:
+  workflow_run:
+    workflows: [app-ci]
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main]
+    paths: ['infra/**', '.github/workflows/infra-cd.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+# Serialize: two applies must never contend for the state lock.
+concurrency:
+  group: infra-cd-dev
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  ROLE_ARN: arn:aws:iam::104322895649:role/gha-infra-apply
+  ECR_REPO_NAME: asset-mgr-dev-app
+  TF_DIR: infra/envs/dev
+  APP_URL: https://dev.app.avroassets.com
+
+jobs:
+  gate:
+    # CI-410: never deploy on a failed app pipeline. push/dispatch events
+    # have no upstream run and pass through.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    steps:
+      - name: Gate summary
+        run: |
+          echo "event=${{ github.event_name }}"
+          echo "upstream=${{ github.event.workflow_run.conclusion || 'n/a' }}"
+
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [gate]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.15.4'
+      - name: terraform fmt
+        run: terraform -chdir=infra fmt -check -recursive
+      - name: terraform validate (dev + prod roots, no backend)
+        run: |
+          for d in infra/envs/dev infra/envs/prod infra/bootstrap; do
+            terraform -chdir="$d" init -backend=false -input=false >/dev/null
+            terraform -chdir="$d" validate
+          done
+      - name: tflint
+        uses: terraform-linters/setup-tflint@v6
+      - run: |
+          cd infra
+          tflint --init
+          tflint --recursive --config "$(pwd)/.tflint.hcl"
+      - name: Checkov (env roots, module-expanded)
+        run: |
+          pipx install checkov
+          checkov -d infra/envs/dev --quiet --compact
+          checkov -d infra/envs/prod --quiet --compact
+          checkov -d infra/bootstrap --quiet --compact
+
+  preflight:
+    # D§17.2: fail fast on anything the apply would trip over.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [gate]
+    outputs:
+      image-tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - name: Assume gha-infra-apply via OIDC
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ env.ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Identity is the expected role
+        run: aws sts get-caller-identity --query Arn --output text | grep -q 'assumed-role/gha-infra-apply/'
+      - name: State bucket readable, lock table reachable
+        run: |
+          aws s3api head-object --bucket asset-mgr-tfstate-104322895649 --key envs/dev/terraform.tfstate >/dev/null
+          aws dynamodb describe-table --table-name asset-mgr-tf-lock --query 'Table.TableStatus' --output text | grep -q ACTIVE
+      - name: ACM certificate ISSUED
+        run: |
+          arn=$(aws acm list-certificates --query "CertificateSummaryList[?DomainName=='dev.app.avroassets.com'].CertificateArn | [0]" --output text)
+          aws acm describe-certificate --certificate-arn "$arn" --query 'Certificate.Status' --output text | grep -qx ISSUED
+      - name: Resolve image tag
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_run" ]; then
+            TAG="${{ github.event.workflow_run.head_sha }}"
+          else
+            # Infra-only change: redeploy the image the service runs now.
+            TD=$(aws ecs describe-services --cluster asset-mgr-dev-cluster --services asset-mgr-dev-app \
+                   --query 'services[0].taskDefinition' --output text)
+            TAG=$(aws ecs describe-task-definition --task-definition "$TD" \
+                   --query 'taskDefinition.containerDefinitions[0].image' --output text | awk -F: '{print $NF}')
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "resolved image tag: $TAG"
+      - name: Image tag exists in ECR
+        run: |
+          aws ecr describe-images --repository-name "$ECR_REPO_NAME" \
+            --image-ids imageTag='${{ steps.tag.outputs.tag }}' \
+            --query 'imageDetails[0].imagePushedAt' --output text
+      - name: Referenced secret shells exist
+        run: |
+          for s in session-secret oidc-google oidc-microsoft setup-token; do
+            aws secretsmanager describe-secret --secret-id "asset-mgr/dev/$s" --query Name --output text
+          done
+      - name: Service quota headroom (EIP, VPC)
+        run: |
+          used_eip=$(aws ec2 describe-addresses --query 'length(Addresses)')
+          quota_eip=$(aws service-quotas get-service-quota --service-code ec2 --quota-code L-0263D0A3 --query 'Quota.Value' --output text | cut -d. -f1)
+          used_vpc=$(aws ec2 describe-vpcs --query 'length(Vpcs)')
+          quota_vpc=$(aws service-quotas get-service-quota --service-code vpc --quota-code L-F678F1CE --query 'Quota.Value' --output text | cut -d. -f1)
+          echo "EIP $used_eip/$quota_eip, VPC $used_vpc/$quota_vpc"
+          [ "$used_eip" -lt "$quota_eip" ] && [ "$used_vpc" -lt "$quota_vpc" ]
+
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [static, preflight]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.15.4'
+      - name: Assume gha-infra-apply via OIDC
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ env.ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: terraform plan
+        run: |
+          terraform -chdir="$TF_DIR" init -input=false >/dev/null
+          terraform -chdir="$TF_DIR" plan -input=false \
+            -var app_image_tag='${{ needs.preflight.outputs.image-tag }}' \
+            -out=tfplan
+      - name: Plan summary
+        run: terraform -chdir="$TF_DIR" show -no-color tfplan | tail -30
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tfplan
+          path: ${{ env.TF_DIR }}/tfplan
+          retention-days: 3
+
+  plan-tests:
+    # D§17.2 Terratest assertions (CI-411): RDS flags, SG world-open rules,
+    # ALB TLS policy, S3 public-access block. Each test produces its own
+    # plan against envs/dev with the same image var semantics (default tag
+    # differences don't affect the asserted attributes).
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [static, preflight]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.15.4'
+          terraform_wrapper: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26'
+          cache-dependency-path: infra/test/go.sum
+      - name: Assume gha-infra-apply via OIDC
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ env.ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Terratest plan assertions
+        run: cd infra/test && go test ./... -timeout 15m -count=1 -v 2>&1 | grep -E '^(=== RUN|--- PASS|--- FAIL|PASS|FAIL|ok)'
+
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [plan, plan-tests, preflight]
+    environment: dev # reviewer-less during single-agent dev; prod env gains required reviewers at P10-02
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.15.4'
+      - name: Assume gha-infra-apply via OIDC
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ env.ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: tfplan
+          path: ${{ env.TF_DIR }}
+      - name: Record pre-apply task definition (rollback target)
+        id: pre
+        run: |
+          TD=$(aws ecs describe-services --cluster asset-mgr-dev-cluster --services asset-mgr-dev-app \
+                 --query 'services[0].taskDefinition' --output text)
+          echo "taskdef=$TD" >> "$GITHUB_OUTPUT"
+          echo "pre-apply task definition: $TD"
+      - name: terraform apply (saved plan)
+        run: |
+          terraform -chdir="$TF_DIR" init -input=false >/dev/null
+          terraform -chdir="$TF_DIR" apply -input=false tfplan
+      - name: Wait for service stability
+        run: aws ecs wait services-stable --cluster asset-mgr-dev-cluster --services asset-mgr-dev-app
+    outputs:
+      pre-taskdef: ${{ steps.pre.outputs.taskdef }}
+
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [apply]
+    steps:
+      - name: Assume gha-infra-apply via OIDC
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ env.ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: healthz returns 200
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$APP_URL/healthz")
+          echo "healthz: $code"
+          [ "$code" = "200" ]
+      - name: TLS 1.3 negotiated
+        run: |
+          proto=$(echo | openssl s_client -connect dev.app.avroassets.com:443 -servername dev.app.avroassets.com 2>/dev/null \
+            | grep -oE 'TLSv1\.[0-9]' | head -1)
+          echo "negotiated: $proto"
+          [ "$proto" = "TLSv1.3" ]
+      - name: Rollback on smoke failure
+        if: failure()
+        run: |
+          echo "Smoke failed — rolling service back to ${{ needs.apply.outputs.pre-taskdef }}"
+          aws ecs update-service --cluster asset-mgr-dev-cluster --service asset-mgr-dev-app \
+            --task-definition '${{ needs.apply.outputs.pre-taskdef }}' >/dev/null
+          aws ecs wait services-stable --cluster asset-mgr-dev-cluster --services asset-mgr-dev-app
+          exit 1

@@ -238,6 +238,7 @@ data "aws_iam_policy_document" "infra_apply" {
       "scheduler:*",
       "ses:*",
       "sts:GetCallerIdentity",
+      "servicequotas:GetServiceQuota", # preflight headroom check (D§17.2)
     ]
     resources = ["*"]
   }

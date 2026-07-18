@@ -23,6 +23,12 @@ variable "region" {
   default     = "us-east-1"
 }
 
+variable "app_image_tag" {
+  description = "Image tag to deploy (git SHA; set by infra-cd with -var). The infra-cd pipeline resolves the currently-deployed tag for infra-only runs so applies never regress the image."
+  type        = string
+  default     = "p1-07-placeholder"
+}
+
 module "network" {
   source = "../../modules/network"
 
@@ -90,9 +96,8 @@ module "ecs" {
   app_sg_id        = module.security_groups.app_sg_id
   target_group_arn = module.alb.target_group_arn
 
-  # Placeholder until the CI publish job owns tags (CI-406): the real app
-  # image built from app/Dockerfile, pushed manually once for P1-07.
-  image = "104322895649.dkr.ecr.us-east-1.amazonaws.com/asset-mgr-dev-app:p1-07-placeholder"
+  # Tag owned by the CI publish job from P2-01 on (CI-406).
+  image = "104322895649.dkr.ecr.us-east-1.amazonaws.com/asset-mgr-dev-app:${var.app_image_tag}"
 
   db_credentials_secret_arn = module.rds.master_user_secret_arn
   db_host                   = module.rds.address
