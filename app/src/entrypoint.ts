@@ -20,10 +20,14 @@
  */
 import { randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Client } from 'pg';
 import { logger } from './common/logging/logger';
+
+// RDS global CA bundle baked into the image (Dockerfile) — database TLS is
+// fully verified, not just encrypted (NFR-221).
+const RDS_CA_PATH = join(process.cwd(), 'rds-ca.pem');
 
 interface DbRolePasswords {
   migrate_password: string;
@@ -33,13 +37,25 @@ interface DbRolePasswords {
 const MIGRATE_ROLE = 'app_migrate';
 const RUNTIME_ROLE = 'app_runtime';
 
-function buildUrl(user: string, password: string, sslmode?: string): string {
+/**
+ * TLS params differ by consumer: node-postgres understands
+ * `sslmode=verify-full` (reads `sslrootcert` into the CA list), while the
+ * Prisma engine only accepts prefer/disable/require and spells verification
+ * `sslaccept=strict`. Both verify against the baked RDS CA bundle.
+ */
+function buildUrl(user: string, password: string, ssl?: 'pg' | 'prisma'): string {
   const host = process.env.DB_HOST!;
   const port = process.env.DB_PORT ?? '5432';
   const name = process.env.DB_NAME!;
   const auth = `${encodeURIComponent(user)}:${encodeURIComponent(password)}`;
-  const ssl = sslmode ? `?sslmode=${sslmode}` : '';
-  return `postgresql://${auth}@${host}:${port}/${name}${ssl}`;
+  const ca = encodeURIComponent(RDS_CA_PATH);
+  const params =
+    ssl === 'pg'
+      ? `?sslmode=verify-full&sslrootcert=${ca}`
+      : ssl === 'prisma'
+        ? `?sslmode=require&sslrootcert=${ca}&sslaccept=strict`
+        : '';
+  return `postgresql://${auth}@${host}:${port}/${name}${params}`;
 }
 
 /** Read the db-roles secret; generate and store passwords on first boot. */
@@ -83,9 +99,8 @@ async function bootstrapRoles(passwords: DbRolePasswords): Promise<void> {
   };
   const client = new Client({
     connectionString: buildUrl(master.username, master.password),
-    // RDS enforces TLS (rds.force_ssl=1, NFR-221); the in-VPC hop is not
-    // CA-verified — the RDS CA bundle is not baked into the distroless image.
-    ssl: { rejectUnauthorized: false },
+    // Verified TLS against the baked RDS CA bundle (rds.force_ssl=1, NFR-221).
+    ssl: { ca: readFileSync(RDS_CA_PATH, 'utf8') },
     connectionTimeoutMillis: 10_000,
   });
   await client.connect();
@@ -154,8 +169,8 @@ async function start(): Promise<void> {
     // AWS mode: bootstrap roles, migrate as app_migrate, serve as app_runtime.
     const passwords = await ensureRolePasswords();
     await bootstrapRoles(passwords);
-    await migrateDeploy(buildUrl(MIGRATE_ROLE, passwords.migrate_password, 'require'));
-    process.env.DATABASE_URL = buildUrl(RUNTIME_ROLE, passwords.app_password, 'no-verify');
+    await migrateDeploy(buildUrl(MIGRATE_ROLE, passwords.migrate_password, 'prisma'));
+    process.env.DATABASE_URL = buildUrl(RUNTIME_ROLE, passwords.app_password, 'pg');
     logger.info('boot sequence complete (roles verified, migrations applied)');
   } else {
     // Local mode: single compose user owns the database.

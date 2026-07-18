@@ -35,6 +35,10 @@ RUN npm ci --omit=dev --ignore-scripts
 RUN PRISMA_CLI_BINARY_TARGETS=debian-openssl-3.0.x \
     node node_modules/@prisma/engines/dist/scripts/postinstall.js
 
+# RDS global CA bundle so database TLS is fully verified at runtime
+# (NFR-221; the distroless image has no OS trust store update mechanism).
+RUN node -e "fetch('https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem').then(r=>{if(!r.ok)throw new Error(r.status);return r.text()}).then(t=>require('fs').writeFileSync('rds-ca.pem',t))"
+
 # ---- Runtime stage ---------------------------------------------------------
 FROM gcr.io/distroless/nodejs24-debian13:nonroot
 WORKDIR /app
@@ -51,6 +55,7 @@ COPY --from=build /build/web/dist ./web/dist
 # (P2-03; Prisma 7 reads the datasource URL from prisma.config.ts).
 COPY --from=build /build/prisma ./prisma
 COPY --from=build /build/prisma.config.ts ./prisma.config.ts
+COPY --from=build /build/rds-ca.pem ./rds-ca.pem
 
 EXPOSE 3000
 # distroless nodejs images use `node` as the entrypoint. entrypoint.js runs
