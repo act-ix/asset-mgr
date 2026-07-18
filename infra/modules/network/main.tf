@@ -228,11 +228,14 @@ resource "aws_route_table" "app" {
   tags = { Name = "${var.name_prefix}-app-rt" }
 }
 
+# fck-nat routes via the instance's primary ENI; managed NAT via the gateway.
+# Exactly one target is non-null by construction — tflint's static check
+# cannot see through the conditional.
+# tflint-ignore: aws_route_specified_multiple_targets
 resource "aws_route" "app_nat" {
   route_table_id         = aws_route_table.app.id
   destination_cidr_block = "0.0.0.0/0"
 
-  # fck-nat routes via the instance's primary ENI; managed NAT via the gateway.
   network_interface_id = local.use_nat_instance ? aws_instance.nat[0].primary_network_interface_id : null
   nat_gateway_id       = local.use_nat_instance ? null : aws_nat_gateway.this[0].id
 }
