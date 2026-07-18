@@ -178,7 +178,7 @@
 | ID | Task | Description & acceptance criteria | Depends on | Est. | Refs |
 |---|---|---|---|---|---|
 | P6-01 | Notification schema + generation job | `notifications` table with the `(asset_id, event_type, interval_label)` unique constraint; daily 02:00 UTC job per D§10 with `<= today` catch-up and `ON CONFLICT DO NOTHING`; interval offsets read from `notification_intervals` setting (FR-142); warranty events skipped for `NONE`-type warranties and decommissioned assets excluded (FR-141); advisory lock. **AC:** integration test runs the job twice over a fixture set engineered for every interval — row counts identical after second run (AC-03); a "missed day" scenario still produces the notification; `NONE`-warranty and decommissioned fixtures produce no corresponding rows (AC-11). | P4-05 | 2 | FR-140–142/145, D§10 |
-| P6-02 | SES digest email | One digest per opted-in HR/App Admin per run listing newly created notifications; `email_sent_at` stamping; SES via SDK v3. Blocked on SES identity confirmation (Design open item 2). **AC:** opt-out user receives nothing; digest renders asset tag, event type, event date. | P6-01, P3-09 | 1.5 | FR-143 |
+| P6-02 | SES digest email | One digest per opted-in HR/App Admin per run listing newly created notifications; `email_sent_at` stamping; SES via SDK v3. ~~Blocked on SES identity confirmation (Design open item 2).~~ Unblocked 2026-07-17: identity is `no-reply@avroassets.com` (stakeholder). **AC:** opt-out user receives nothing; digest renders asset tag, event type, event date. | P6-01, P3-09 | 1.5 | FR-143 |
 | P6-03 | Notification API + state machine | List (filter by status), `acknowledge`, `clear`, `clear-acknowledged`; OPEN→ACKNOWLEDGED→CLEARED transitions with actor/timestamp; cleared rows queryable by App Admin. **AC:** invalid transitions return 409; acknowledgment records actor. | P6-01, P3-07 | 1 | FR-144 |
 | P6-04 | Notification UI | Bell with OPEN count in header; landing-page panel (OPEN + ACKNOWLEDGED) with acknowledge/clear/bulk-clear controls and optimistic updates; App Admin audit view of cleared notifications. **AC:** Playwright covers acknowledge and bulk clear; count updates without reload. | P6-03 | 1.5 | FR-130/144 |
 
@@ -277,7 +277,7 @@ P0-01 → P0-04 → P0-06 → P2-01 → P2-02 → P2-05 (M1) → P3-02 → P4-04
 
 | Blocker | Blocks | Owner |
 |---|---|---|
-| Domain name + SES sending identity confirmation (Design open item 2, narrowed by DEC-03 — no mail relay; only the domain/identity values remain) | P1-04, P6-02 | Business |
+| ~~Domain name + SES sending identity confirmation~~ Resolved 2026-07-17: `avroassets.com` (zone `Z0694811WPAM4YV8TQ17`), dev at `dev.app.avroassets.com`, prod at `app.avroassets.com`, SES identity `no-reply@avroassets.com` (Design open item 2 closed) | P1-04, P6-02 | Business |
 | Microsoft Entra guest-account policy (Design open item 1, narrowed in v1.2 — the tenant ID is now runtime input via the setup wizard/settings, FR-183/FR-180 #6) | P3-03 | IT |
 | ZAP active-scan target decision (Design open item 5) | P9-04 scheduled scan | Dev team |
 | Interface VPC endpoints vs. NAT-only decision (Design open item 3) | P1-02 final config | Architecture review |

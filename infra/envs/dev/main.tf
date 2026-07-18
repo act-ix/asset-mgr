@@ -114,8 +114,9 @@ module "observability" {
 
   name_prefix = "asset-mgr-dev"
 
-  # Email subscription pending stakeholder address; topic exists for alarms.
-  alarm_email = ""
+  # Stakeholder-provided temporary alerts address (2026-07-17); swap when a
+  # permanent distribution list exists.
+  alarm_email = "avroassetsalerts@gmail.com"
 
   logs_kms_key_arn    = module.ecs.logs_kms_key_arn
   secrets_kms_key_arn = module.secrets.secrets_kms_key_arn
