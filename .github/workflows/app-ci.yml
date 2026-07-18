@@ -1,6 +1,7 @@
-# Application pipeline v1 (P0-06, CI-405).
-# Jobs: lint-sast -> deps -> unit -> build -> image-scan; publish stubbed
-# (ECR push lands with the deploy pipeline in Phase 2, CI-406).
+# Application pipeline (P0-06 + P2-01, CI-405/406/412).
+# Jobs: lint-sast -> deps -> unit -> build -> image-scan -> publish.
+# publish pushes the scanned image to ECR via OIDC -> gha-app-push on main;
+# infra-cd (P2-02) triggers on this workflow's success and deploys the tag.
 name: app-ci
 
 on:
@@ -135,12 +136,47 @@ jobs:
         run: trivy image --input /tmp/asset-mgr-app.tar --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed
 
   publish:
-    # Stub (P0-06): the real ECR push + deploy hand-off lands in Phase 2
-    # (CI-406/CI-410); requires OIDC -> STS, never long-lived AWS keys (CI-412).
+    # P2-01 (CI-406): push the exact image that passed image-scan to ECR.
+    # Auth is OIDC -> STS via gha-app-push (CI-412) — no AWS keys anywhere.
+    # The tag is the commit SHA (ECR repo enforces tag immutability), which
+    # is how infra-cd (P2-02) locates the image for the deploy.
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     needs: [image-scan]
     if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write # OIDC token for STS
+    env:
+      ECR_REPO: 104322895649.dkr.ecr.us-east-1.amazonaws.com/asset-mgr-dev-app
+    outputs:
+      image-tag: ${{ steps.meta.outputs.tag }}
+      image-uri: ${{ steps.meta.outputs.uri }}
     steps:
-      - name: Publish stub
-        run: echo "publish stub — ECR push arrives with P2 (CI-406, OIDC per CI-412)"
+      - name: Assume gha-app-push via OIDC
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::104322895649:role/gha-app-push
+          aws-region: us-east-1
+      - uses: actions/download-artifact@v8
+        with:
+          name: app-image
+          path: /tmp
+      - name: Compute image coordinates
+        id: meta
+        run: |
+          echo "tag=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          echo "uri=${ECR_REPO}:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+      - name: Push to ECR
+        run: |
+          docker load -i /tmp/asset-mgr-app.tar
+          aws ecr get-login-password --region us-east-1 \
+            | docker login --username AWS --password-stdin "${ECR_REPO%%/*}"
+          docker tag asset-mgr-app:ci "${ECR_REPO}:${GITHUB_SHA}"
+          docker push "${ECR_REPO}:${GITHUB_SHA}"
+      - name: Verify tag exists in ECR
+        run: |
+          aws ecr describe-images \
+            --repository-name asset-mgr-dev-app \
+            --image-ids imageTag="${GITHUB_SHA}" \
+            --query 'imageDetails[0].[imageTags[0],imagePushedAt]' --output text
