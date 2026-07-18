@@ -9,6 +9,18 @@
 #   exit 3: ASK   (requires explicit human approval)
 #
 # Policy source: AGENTS.md §9 "Guardrails (Hard Stops)".
+#
+# PHASE MODE (stakeholder-approved 2026-07-17): the file .agents/mode holds
+# "development" or "production" (AGENTS_MODE env var overrides, for tests).
+#   development — Tier-2 asks are relaxed for operations scoped to the dev
+#     environment (asset-mgr-dev / asset-mgr/dev resources, terraform apply
+#     outside envs/prod, prisma migrate deploy) so routine development flows
+#     without approvals. Tier-1 denies, self-protection, repo/docs/git
+#     protections, and anything prod-scoped keep asking/denying.
+#   production — every Tier-2 ask applies (pre-launch posture). Flip the
+#     mode file back at launch (P10-02) — see AGENTS.md §9.
+# The mode file lives under .agents/, so changing it requires human approval
+# by the self-protection rule.
 
 set -u
 guard_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,9 +28,25 @@ cmd=$(cat)
 
 [[ -z "$cmd" ]] && exit 0
 
+phase_mode="${AGENTS_MODE:-}"
+if [[ -z "$phase_mode" ]]; then
+  phase_mode="production"
+  [[ -f "$guard_dir/../mode" ]] && phase_mode=$(tr -d '[:space:]' < "$guard_dir/../mode")
+fi
+
 deny() { printf '%s\n' "$1"; exit 2; }
 ask()  { "$guard_dir/notify-ask.sh" "shell" "$1" || true; printf '%s\n' "$1"; exit 3; }
 matches() { printf '%s' "$cmd" | grep -Eiq -- "$1"; }
+is_dev_mode() { [[ "$phase_mode" == "development" ]]; }
+
+# True when dev mode is on AND the command names dev-env resources AND
+# nothing prod-scoped appears anywhere in it.
+dev_scoped() {
+  is_dev_mode || return 1
+  printf '%s' "$cmd" | grep -Eq 'asset-mgr-dev|asset-mgmt-dev|asset-mgr/dev' || return 1
+  printf '%s' "$cmd" | grep -Eq 'asset-mgr-prod|asset-mgr/prod|envs/prod' && return 1
+  return 0
+}
 
 # ---------------------------------------------------------------------------
 # Tier 1: HARD DENY — catastrophic or never-legitimate
@@ -82,17 +110,35 @@ if matches '\brm\b\s+[^|;&]*(-[a-z]*[rf][a-z]*|--recursive|--force)|\bfind\b[^|;
   done
 fi
 
-# Terraform mutations
-matches '\bterraform\s+(destroy|apply)\b' && \
-  ask "terraform apply/destroy can create or destroy real infrastructure."
+# Terraform mutations. destroy always asks. In development mode, apply is
+# allowed unless anything prod-scoped appears in the command or the working
+# directory (prod applies flow only through the pipeline — AGENTS.md §9).
+matches '\bterraform\s+destroy\b' && \
+  ask "terraform destroy tears down real infrastructure."
+if matches '\bterraform\s+apply\b'; then
+  if is_dev_mode && ! matches 'envs/prod|asset-mgr-prod|asset-mgr/prod' && [[ "$PWD" != *envs/prod* ]]; then
+    :
+  else
+    ask "terraform apply can create or destroy real infrastructure."
+  fi
+fi
 
-# AWS deletions / teardown
-matches '\baws\s+s3\s+(rm|rb)\b' && \
+# AWS data deletion always asks (dev data included): S3 removals and RDS
+# instance/snapshot deletion are unrecoverable data operations.
+matches '\baws\s+s3\s+(rm|rb)\b|\baws\s+s3api\s+delete-(object|bucket)' && \
   ask "S3 object/bucket deletion."
-matches '\baws\s+[a-z0-9-]+\s+(delete|terminate|remove|deregister|disable)-[a-z-]+' && \
-  ask "AWS resource deletion/termination."
-matches '\baws\s+rds\s+(stop|reboot|modify)-db' && \
-  ask "RDS instance state change."
+matches '\baws\s+rds\s+delete-db' && \
+  ask "RDS instance/snapshot deletion."
+matches '\baws\s+(secretsmanager|kms)\s+(delete|schedule-key-deletion|disable)[a-z-]*' && \
+  ask "Secret or KMS key deletion/disable."
+# Other AWS resource churn (deregister task defs, delete log streams, etc.):
+# allowed in development mode when explicitly dev-scoped; asks otherwise.
+if matches '\baws\s+[a-z0-9-]+\s+(delete|terminate|remove|deregister|disable)-[a-z-]+'; then
+  dev_scoped || ask "AWS resource deletion/termination."
+fi
+if matches '\baws\s+rds\s+(stop|reboot|modify)-db'; then
+  dev_scoped || ask "RDS instance state change."
+fi
 
 # Destructive SQL / prisma resets: allowed against local databases (no host,
 # localhost, 127.0.0.1, or the docker-compose stack); approval required when
@@ -110,8 +156,12 @@ if matches '\b(drop|truncate)\s+(table|database|schema|index)\b|\bdelete\s+from\
     ask "Destructive SQL via a non-local connection string."
   fi
 fi
-matches '\bprisma\s+migrate\s+deploy\b' && \
-  ask "prisma migrate deploy — targets whatever DATABASE_URL points at."
+# prisma migrate deploy targets whatever DATABASE_URL points at. During the
+# development phase the only reachable databases are local/dev, so it flows;
+# production mode restores the approval gate.
+if matches '\bprisma\s+migrate\s+deploy\b'; then
+  is_dev_mode || ask "prisma migrate deploy — targets whatever DATABASE_URL points at."
+fi
 
 # Git: anything that leaves the local clone still asks (force-push, history
 # rewrite); purely local surgery (reset --hard, clean, branch -D) is allowed
@@ -129,7 +179,7 @@ matches '\bkubectl\s+delete\b' && \
   ask "kubectl delete."
 
 # System state
-matches '\b(shutdown|reboot|halt|poweroff)\b' && \
+matches '\b(shutdown|reboot|halt|poweroff)($|[^-a-z])' && \
   ask "Host shutdown/reboot."
 matches '\bchmod\b[^|;&]*(-R\s+)?(777|a\+rwx)' && \
   ask "chmod 777 / a+rwx is a security risk."

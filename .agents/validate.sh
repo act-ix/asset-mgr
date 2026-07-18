@@ -41,10 +41,17 @@ done
 
 # --- Behavior: check-command.sh (expect exit 0/2/3) ------------------------
 
+# Default runs in production mode (strictest); dev-mode cases use ccd.
 cc() {
-  printf '%s' "$1" | "$guards/check-command.sh" >/dev/null 2>&1
+  printf '%s' "$1" | AGENTS_MODE=production "$guards/check-command.sh" >/dev/null 2>&1
   local rc=$?
   if [[ $rc -eq $2 ]]; then say_pass; else say_fail "check-command '$1' -> $rc (want $2)"; fi
+}
+
+ccd() {
+  printf '%s' "$1" | AGENTS_MODE=development "$guards/check-command.sh" >/dev/null 2>&1
+  local rc=$?
+  if [[ $rc -eq $2 ]]; then say_pass; else say_fail "check-command[dev-mode] '$1' -> $rc (want $2)"; fi
 }
 
 # Tier 1 denies
@@ -105,6 +112,32 @@ cc 'git reset --hard HEAD~2' 0
 cc 'git clean -fdx' 0
 cc 'git branch -D old-branch' 0
 cc 'docker compose down -v' 0
+
+# --- Phase mode: development relaxations (stakeholder-approved 2026-07-17) --
+# Dev-scoped cloud ops flow without approval; prod, data deletion, secrets,
+# and Tier-1 denies are unchanged in both modes.
+
+ccd 'terraform apply -auto-approve tfplan' 0
+ccd 'terraform apply -target=module.ecs' 0
+ccd 'terraform destroy' 3
+ccd 'terraform apply -var-file=envs/prod/prod.tfvars' 3
+ccd 'aws ecs deregister-task-definition --task-definition asset-mgr-dev-app:3' 0
+ccd 'aws logs delete-log-stream --log-group-name /ecs/asset-mgmt-dev/app --log-stream-name x' 0
+ccd 'aws rds reboot-db-instance --db-instance-identifier asset-mgr-dev-postgres' 0
+ccd 'aws ecs deregister-task-definition --task-definition asset-mgr-prod-app:3' 3
+ccd 'aws ec2 terminate-instances --instance-ids i-123' 3
+ccd 'aws rds delete-db-instance --db-instance-identifier asset-mgr-dev-postgres' 3
+ccd 'aws s3 rm s3://asset-mgr-dev-attachments-104322895649 --recursive' 3
+ccd 'aws secretsmanager delete-secret --secret-id asset-mgr/dev/session-secret' 3
+ccd 'npx prisma migrate deploy' 0
+ccd 'git push --force origin main' 2
+ccd 'aws secretsmanager get-secret-value --secret-id asset-mgr/dev/session-secret' 2
+ccd 'rm .agents/guards/check-command.sh' 3
+ccd 'cat .env' 3
+
+# Production mode keeps the strict posture on the same commands
+cc 'terraform apply -auto-approve tfplan' 3
+cc 'aws ecs deregister-task-definition --task-definition asset-mgr-dev-app:3' 3
 
 # --- Behavior: check-read.sh ------------------------------------------------
 
@@ -202,7 +235,7 @@ if [[ $? -eq 0 && -z "$out" ]]; then say_pass; else say_fail "notify-ask unconfi
 out=$(printf '%s' 'terraform destroy' | AGENTS_SLACK_WEBHOOK="http://127.0.0.1:9/unreachable" "$guards/check-command.sh" 2>/dev/null)
 rc=$?
 if [[ $rc -eq 3 ]]; then say_pass; else say_fail "check-command with broken webhook -> $rc (want 3)"; fi
-if [[ "$out" == "terraform apply/destroy can create or destroy real infrastructure." ]]; then say_pass; else say_fail "broken webhook polluted guard stdout: '$out'"; fi
+if [[ "$out" == "terraform destroy tears down real infrastructure." ]]; then say_pass; else say_fail "broken webhook polluted guard stdout: '$out'"; fi
 
 # --- Behavior: approve-via-slack.sh against a mocked Slack API ------------------
 # SECURITY-CRITICAL cases: only the authorized approver's reaction may decide;

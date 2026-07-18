@@ -8,7 +8,8 @@ Tool-agnostic enforcement of the guardrails defined in [`AGENTS.md` §9](../AGEN
 .agents/
 ├── guards/                     # Core policy — tool-agnostic, plain stdin/args + exit codes
 │   ├── check-command.sh        # Shell: deny catastrophic; ask on shared/remote/cloud
-│   │                           #   destructive ops; local-ephemeral dev ops auto-allowed
+│   │                           #   destructive ops; local-ephemeral dev ops auto-allowed;
+│   │                           #   phase-mode aware (see "Phase Mode" below)
 │   ├── check-read.sh           # File reads: deny secret material (.env, keys, tfstate…)
 │   ├── check-write-content.sh  # Written content: deny embedded secrets (AWS keys, tokens…)
 │   ├── check-protected-path.sh # Edits under .agents/, .cursor/, .claude/: ask
@@ -22,6 +23,23 @@ Tool-agnostic enforcement of the guardrails defined in [`AGENTS.md` §9](../AGEN
 ├── validate.sh                 # Self-test: proves guards + wiring still work (CI-safe)
 └── install.sh                  # Per-clone setup: chmod, git hooksPath, validate
 ```
+
+## Phase Mode (development vs production)
+
+`.agents/mode` holds the current posture — `development` or `production` (missing file = production; `AGENTS_MODE` env var overrides, used by tests). Stakeholder-approved 2026-07-17 to keep pre-launch development flowing with fewer approvals.
+
+| Operation | development | production |
+|---|---|---|
+| `terraform apply` (dev/bootstrap scope) | allow | ask |
+| `terraform apply` touching `envs/prod` / prod resources (cmd or cwd) | ask | ask |
+| `terraform destroy` | ask | ask |
+| Dev-scoped resource churn (`asset-mgr-dev*` deregister/delete/reboot/modify) | allow | ask |
+| Non-dev-scoped AWS deletion/termination | ask | ask |
+| Data deletion — S3 rm/rb, RDS/secret/KMS delete (any env, incl. dev) | ask | ask |
+| `prisma migrate deploy` | allow | ask |
+| Tier-1 denies, secret reads/writes, force-push, history rewrite, self-protection | unchanged | unchanged |
+
+Flip to `production` at launch (P10-02) and for post-launch work (feature enhancements, bug fixes). The mode file sits under `.agents/` self-protection: agents cannot change it without human approval.
 
 ## Guard Contract
 
