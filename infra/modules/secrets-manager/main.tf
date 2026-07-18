@@ -65,6 +65,7 @@ locals {
     "ai-gemini"             = "Gemini API key (FR-180 #1)"
     "workspace-service-key" = "Google Workspace service-account JSON key (FR-130)"
     "log-destination"       = "Log export destination credentials — SMB password / S3 keys (FR-182)"
+    "db-roles"              = "PostgreSQL app_migrate/app_runtime role passwords — generated and written by the container entrypoint on first boot (P2-03, D§8)"
   }
 }
 

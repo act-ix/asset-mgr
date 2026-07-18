@@ -344,6 +344,9 @@ resource "aws_ecs_task_definition" "app" {
       # or read at runtime via the task role (D§13).
       environment = [
         { name = "NODE_ENV", value = "production" },
+        # Fargate does not inject AWS_REGION; the SDK v3 client in the boot
+        # entrypoint (P2-03 db-roles secret) needs it for region resolution.
+        { name = "AWS_REGION", value = local.region },
         { name = "PORT", value = tostring(var.app_port) },
         { name = "DB_HOST", value = var.db_host },
         { name = "DB_PORT", value = tostring(var.db_port) },
@@ -371,11 +374,13 @@ resource "aws_ecs_task_definition" "app" {
       }
 
       healthCheck = {
-        command     = ["CMD", "/nodejs/bin/node", "-e", "fetch('http://127.0.0.1:${var.app_port}/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-        interval    = 30
-        timeout     = 5
-        retries     = 3
-        startPeriod = 15
+        command  = ["CMD", "/nodejs/bin/node", "-e", "fetch('http://127.0.0.1:${var.app_port}/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+        interval = 30
+        timeout  = 5
+        retries  = 3
+        # Boot now includes role bootstrap + prisma migrate deploy (P2-03);
+        # give migrations headroom before health checks count against the task.
+        startPeriod = 60
       }
     }
   ])
