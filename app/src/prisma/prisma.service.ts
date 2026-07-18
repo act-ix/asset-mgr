@@ -1,6 +1,7 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { Pool, QueryResult } from 'pg';
 import { logger } from '../common/logging/logger';
+import { ConfigService } from '../config/config.service';
 
 const SLOW_QUERY_MS = 500; // NFR-226: warn on queries over 500 ms
 
@@ -13,10 +14,14 @@ const SLOW_QUERY_MS = 500; // NFR-226: warn on queries over 500 ms
  */
 @Injectable()
 export class PrismaService implements OnModuleDestroy {
-  private readonly pool = new Pool({
-    connectionString: process.env.DATABASE_URL ?? 'postgresql://app:app@localhost:5432/assetmgr',
-    connectionTimeoutMillis: 2000,
-  });
+  private readonly pool: Pool;
+
+  constructor(config: ConfigService) {
+    this.pool = new Pool({
+      connectionString: config.databaseUrl,
+      connectionTimeoutMillis: 2000,
+    });
+  }
 
   /** All SQL goes through here so slow queries are warn-logged (NFR-226).
    *  Values are always parameterized — never interpolated (NFR-200). */

@@ -1,0 +1,80 @@
+import { Injectable } from '@nestjs/common';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseEnv } from 'node:util';
+import { z } from 'zod';
+
+/**
+ * Runtime configuration (P2-04, D§13 / NFR-204).
+ *
+ * AWS: the ECS task definition carries only non-secret values in plain
+ * `environment` (host, port, names, the Secrets Manager prefix); secret
+ * material arrives either via the task definition `secrets` field (ARN
+ * resolved by ECS at task start) or is read on demand through the task role.
+ * Nothing here ever needs a secret in plain environment.
+ *
+ * Local: values come from a gitignored `.env` (parsed with Node's native
+ * util.parseEnv — no dotenv dependency, and process.env is never mutated;
+ * real environment variables always override the file).
+ */
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  DATABASE_URL: z.string().min(1).default('postgresql://app:app@localhost:5432/assetmgr'),
+  // Present only in AWS (set by Terraform on the task definition).
+  SECRETS_PREFIX: z.string().min(1).optional(),
+  AWS_REGION: z.string().min(1).optional(),
+});
+
+export type AppEnv = z.infer<typeof envSchema>;
+
+export function loadEnv(
+  source: NodeJS.ProcessEnv = process.env,
+  envFile: string = join(process.cwd(), '.env'),
+): AppEnv {
+  let fileVars: NodeJS.ProcessEnv = {};
+  if (source.NODE_ENV !== 'production' && existsSync(envFile)) {
+    try {
+      fileVars = parseEnv(readFileSync(envFile, 'utf8'));
+    } catch {
+      // Malformed .env: fall through to validation against the real env.
+    }
+  }
+  const defined = Object.fromEntries(
+    Object.entries(source).filter(([, v]) => v !== undefined && v !== ''),
+  );
+  const parsed = envSchema.safeParse({ ...fileVars, ...defined });
+  if (!parsed.success) {
+    // Fail the boot loudly with field names only — never values (NFR-225 #6).
+    const fields = parsed.error.issues.map((i) => i.path.join('.')).join(', ');
+    throw new Error(`invalid runtime configuration: ${fields}`);
+  }
+  return parsed.data;
+}
+
+@Injectable()
+export class ConfigService {
+  private readonly env: AppEnv = loadEnv();
+
+  get nodeEnv(): AppEnv['NODE_ENV'] {
+    return this.env.NODE_ENV;
+  }
+
+  get port(): number {
+    return this.env.PORT;
+  }
+
+  get databaseUrl(): string {
+    return this.env.DATABASE_URL;
+  }
+
+  /** Secrets Manager name prefix (e.g. `asset-mgr/dev`); absent locally. */
+  get secretsPrefix(): string | undefined {
+    return this.env.SECRETS_PREFIX;
+  }
+
+  /** True when running in an AWS environment (ECS-injected config present). */
+  get isAws(): boolean {
+    return this.env.SECRETS_PREFIX !== undefined;
+  }
+}

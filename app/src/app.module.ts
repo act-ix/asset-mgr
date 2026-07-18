@@ -3,6 +3,7 @@ import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'node:path';
 import { ClientErrorsModule } from './client-errors/client-errors.module';
+import { ConfigModule } from './config/config.module';
 import { ProblemDetailsFilter } from './common/errors/problem-details.filter';
 import { LatencyInterceptor } from './common/observability/latency.interceptor';
 import { TraceMiddleware } from './common/tracing/trace.middleware';
@@ -17,6 +18,7 @@ import { PrismaModule } from './prisma/prisma.module';
       rootPath: join(__dirname, '..', 'web', 'dist'),
       exclude: ['/api/{*path}', '/healthz', '/readyz'],
     }),
+    ConfigModule,
     PrismaModule,
     HealthModule,
     ClientErrorsModule,
