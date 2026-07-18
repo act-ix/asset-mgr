@@ -84,7 +84,7 @@ This document provides the **inverse view** the other baselines do not: for ever
 | AC-06 | FR-176, FR-177 | E2E | P9-03 | — | Planned |
 | AC-07 | FR-152, FR-155 | API + Integration | P8-01 tests · P9-02 | — | Planned |
 | AC-08 | CI-405, NFR-200, NFR-204 | Pipeline | P0-06/P9-04 run history | app-ci run 29600977241 (green, trivial PR #1) · run 29600976610 (red — gitleaks caught planted key, PR #2); ZAP/full evidence completes at P9-04 | Partial (P0-06 done 2026-07-17) |
-| AC-09 | CI-410 | Pipeline | P2-02 run history | — | Planned |
+| AC-09 | CI-410 | Pipeline | P2-02 run history | infra-cd run 29626152708 skipped after failed app-ci run 29626116541 (gate job); green chain: app-ci 29626305355 → infra-cd 29626437529 (apply + smoke green) | Done (P2-02, 2026-07-17) |
 | AC-10 | INF-304/305, NFR-203/205 | Pipeline + Inspection | P9-05 plan tests + review | — | Planned |
 | AC-11 | FR-110, FR-141 | API + Integration | P4-04/P6-01 tests · P9-02 | — | Planned |
 | AC-12 | FR-180 #5, FR-111, FR-140, FR-155 | Integration | P8-05 tests · P9-02 | — | Planned |
@@ -189,7 +189,7 @@ This document provides the **inverse view** the other baselines do not: for ever
 | NFR-201 | E2E | AC-04 | P9-03 (cookie attrs; URL reuse prompts login) | — | Planned |
 | NFR-202 | Integration | AC-05 | P3-04 (59-min extend / 61-min 401) | — | Planned |
 | NFR-203 | Pipeline | AC-10 | P9-05 (encryption plan assertions); smoke TLS 1.3 | — | Planned |
-| NFR-204 | Pipeline + Inspection | AC-08 | gitleaks gate; P10-01 (no AWS keys in GitHub) | Interim (P1-06, 2026-07-17): 8 empty shells under `asset-mgr/dev/*` w/ dedicated CMK; `describe-secret` shows zero versions on all; plan output contains no `secret_string`; DB credential deferred to RDS-managed (P1-05) so no value in TF code/plan/state | Partial |
+| NFR-204 | Pipeline + Inspection | AC-08 | gitleaks gate; P10-01 (no AWS keys in GitHub) | Interim (P1-06, 2026-07-17): 8 empty shells under `asset-mgr/dev/*` w/ dedicated CMK; `describe-secret` shows zero versions on all; plan output contains no `secret_string`; DB credential deferred to RDS-managed (P1-05) so no value in TF code/plan/state. P2-04 (2026-07-17): live task definition inspected — plain `environment` carries only non-secret values (host/port/names/prefix); DB credential injected via `secrets` ARN; db-roles passwords minted at boot, stored only in Secrets Manager | Partial |
 | NFR-205 | Pipeline + Inspection | AC-10 | P9-05 (SG assertions); P10-01 (IAM review incl. generated policy) | — | Planned |
 | NFR-206 | Integration | — | P3-08 (audit rows; DELETE denied) | — | Planned |
 | NFR-207 | API + Inspection | — | P7-03 (View Only export omits buyer contact); P10-01 (retention config) | — | Planned |
@@ -224,7 +224,7 @@ This document provides the **inverse view** the other baselines do not: for ever
 |---|---|---|---|---|---|
 | INF-300 | Pipeline | — | P9-05 (DB route table: no 0.0.0.0/0) | Interim (P1-02, 2026-07-17): live check on dev `rtb-095d59dc3f15ad583` — only the `local` route, no 0.0.0.0/0; module has no `aws_route` on the DB table. Plan-test lands P9-05 | Partial |
 | INF-301 | Inspection | — | Terraform review (P10-01) | Interim (P1-02, 2026-07-17): dev applied with `nat_type="instance"` (fck-nat `t4g.nano`, IMDSv2, SSM-only access, `source_dest_check=false`); module supports `"gateway"` for prod. Checkov clean | Partial |
-| INF-302 | Pipeline | — | Smoke (TLS 1.3; HTTP 301) | Interim (P1-04, 2026-07-17): live checks against `dev.app.avroassets.com` — `openssl s_client` negotiated TLSv1.3 (policy `ELBSecurityPolicy-TLS13-1-2-2021-06`), HTTP → 301 to HTTPS, ACM cert CN matches. Pipeline smoke lands P2-02 | Partial |
+| INF-302 | Pipeline | — | Smoke (TLS 1.3; HTTP 301) | infra-cd smoke job asserts `/healthz` 200 and TLSv1.3 negotiation on every deploy (green: run 29626437529); rollback to prior task definition on smoke failure. Initial live evidence P1-04 (openssl TLSv1.3, HTTP 301) | Done (P2-02, 2026-07-17) |
 | INF-303 | Inspection | — | Task-definition review (P10-01) | Interim (P1-07, 2026-07-17): Fargate 0.5 vCPU/1 GB, secrets by ARN only (`DB_CREDENTIALS_JSON` from the RDS-managed secret), awslogs to CMK-encrypted `/ecs/asset-mgmt/app`, read-only rootfs, circuit breaker + rollback; service reached steady state on the placeholder image — live: `/healthz` 200 via https://dev.app.avroassets.com | Partial |
 | INF-304 | Pipeline | AC-10 | P9-05 (`publicly_accessible=false`, encryption) | Interim (P1-05, 2026-07-17): `infra/test/rds_plan_test.go` — `TestRDSInstanceFlags` asserts `publicly_accessible=false`, `storage_encrypted`, `deletion_protection`, `manage_master_user_password` (green). Live dev instance: PG 18.4, not public, CMK-encrypted, `rds.force_ssl=1` in-sync after reboot, PI on, 7-day backups. TLS-refusal connection test deferred until an in-VPC client exists (P1-07) | Partial |
 | INF-305 | Pipeline | AC-10 | P9-05 (SG rules match spec) | Interim (P1-03, 2026-07-17): `infra/test/sg_plan_test.go` — Terratest plan assertion `TestNoPublicIngressExceptALB` (0.0.0.0/0 ingress only on ALB 443/80); demonstrated to fail on a planted world-open 5432 rule, green after revert. Live dev SGs match D§15.2 (db-sg: no egress). Wired into pipeline at P2-02/P9-05 | Partial |
@@ -238,8 +238,8 @@ This document provides the **inverse view** the other baselines do not: for ever
 | Req | Method | AC | Owning suite / task | Test / evidence reference | Status |
 |---|---|---|---|---|---|
 | CI-405 | Pipeline | AC-08 | P0-06/P9-04 (deliberately broken control fails its gate) | app-ci.yml (lint-sast/deps/unit/build/image-scan); negative test: run 29600976610 failed at gitleaks on planted canonical AWS key; green path: run 29600977241 | Partial (P0-06 done 2026-07-17; coverage-diff gate + ZAP land P9-02/P9-04) |
-| CI-410 | Pipeline | AC-09 | P2-02 (no infra run after failed app run) | — | Planned |
-| CI-411 | Pipeline | — | P9-05 (each assertion fails on a broken plan) | — | Planned |
+| CI-410 | Pipeline | AC-09 | P2-02 (no infra run after failed app run) | infra-cd.yml gate job; negative evidence: infra-cd run 29626152708 (workflow_run for the semgrep-failed app-ci run 29626116541) gated out — all deploy jobs skipped; green path: run 29626437529 deployed through smoke | Done (P2-02, 2026-07-17) |
+| CI-411 | Pipeline | — | P9-05 (each assertion fails on a broken plan) | Interim (P2-02, 2026-07-17): plan-tests job runs `infra/test` Terratest on every infra-cd run; `TestRDSInstanceFlags` demonstrated to fail on `publicly_accessible=true` (reverted). Full assertion set completes at P9-05 | Partial |
 | CI-412 | Inspection + Pipeline | AC-08 | GitHub Secrets inventory; OIDC assumption in run logs | Interim (P1-09, 2026-07-17): `oidc-federation-check` — run 29619840492 (main) assumed both `gha-app-push` and `gha-infra-apply` via OIDC→STS; run 29619891161 (non-main branch) denied by trust policy. Trust pins exact repo+branch sub (classic + GitHub ID-annotated forms); permissions boundary denies IAM user/key creation. No AWS keys in GitHub Secrets | Partial |
 
 ## 6. Non-Automatable Verification (Inspection / Demonstration / Analysis)

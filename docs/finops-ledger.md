@@ -38,14 +38,14 @@ Variance: agent delivery cost (tokens + AWS) vs. human-labor baseline, with note
 
 ## Running totals
 
-| Metric | Baseline (all 77 tasks) | Actual to date |
+| Metric | Baseline (all 77 tasks) | Actual to date (through Phase 2, 2026-07-17) |
 |---|---|---|
-| Engineer-days | 126.5 | 8.5 baseline-days delivered (Phase 0) in ~3.2 h agent wall-clock |
-| Human-equivalent cost | **$202,400** | $13,600 of baseline delivered |
-| Input tokens | — | ~5.75 M cache-write + ~1.21 M fresh + ~124.1 M cache-read (dashboard actuals, whole project incl. pre-dev docs/guardrails) |
-| Output tokens | — | ~919,000 (dashboard actuals, whole project) |
-| Agent token cost | — | ~$76 whole project / ~$66 Phase-0 window (Sonnet-class proxy rates; see reconciliation note) |
-| AWS spend | — | $0.00 (no AWS resources yet; CI on GitHub free tier) |
+| Engineer-days | 126.5 | 27 baseline-days delivered (Phases 0–2) in ~11.5 h agent wall-clock |
+| Human-equivalent cost | **$202,400** | $43,200 of baseline delivered |
+| Input tokens | — | Phase-0 window: ~5.75 M cache-write + ~1.21 M fresh + ~124.1 M cache-read (dashboard actuals); Phases 1–2 estimates: ~1.44 M fresh + cache (reconciliation pending) |
+| Output tokens | — | Phase-0 window: ~919,000 (dashboard actuals); Phases 1–2 estimates: ~212,000 (reconciliation pending) |
+| Agent token cost | — | ~$66 Phase-0 window (dashboard) + ~$45 Phase 1 + ~$24 Phase 2 (estimates) ≈ **~$135 total** |
+| AWS spend | — | ~$67/mo dev run-rate (full dev env live); Cost Explorer actuals pull pending tag activation |
 
 ## Phase cost reports
 
@@ -92,6 +92,23 @@ Variance: agent delivery cost (tokens + AWS) vs. human-labor baseline, with note
 3. **SES identity — resolved.** `no-reply@avroassets.com` (stakeholder, 2026-07-17). Recorded in D§21 item 2 and tasks P6-02/blockers; identity/DKIM provisioning lands with Phase 6 notifications work.
 4. **Apex homepage — out of scope.** `avroassets.com` S3 marketing page is a separate project per stakeholder (2026-07-17); noted in D§21 item 2. No change request needed here.
 
+### Phase 2 Cost Report — 2026-07-17
+
+| Task | Human labor baseline | Input tokens (fresh) | Output tokens | Token cost (incl. cache share) | AWS cost delta (monthly) |
+|---|---|---|---|---|---|
+| P2-01 | $1,600 | ~40,000 | ~6,000 | ~$2 | $0 |
+| P2-02 | $4,800 | ~220,000 | ~30,000 | ~$9 | $0 |
+| P2-03 | $1,600 | ~180,000 | ~22,000 | ~$7 | ~$0.04 |
+| P2-04 | $1,600 | ~90,000 | ~13,000 | ~$4 | $0 |
+| P2-05 | $800 | ~30,000 | ~4,000 | ~$2 | $0 |
+| **PHASE TOTAL** | **$10,400** | **~560,000** | **~75,000** | **~$24** | **~$67/mo dev run-rate (unchanged)** |
+
+**Variance:** agent delivery cost ≈ **$24** (estimate; cache-read share included) vs. a **$10,400** human-labor baseline (~0.2%) at ~3.1 h wall-clock vs. 6.5 estimated engineer-days. **Stakeholder action: reconcile against the Cursor usage dashboard** for the Phase-2 window. AWS run-rate is unchanged (~$67/mo): the phase added only the `db-roles` secret ($0.04/mo); GitHub Actions usage stays inside the free tier. **M1 milestone passed** — the walking skeleton deploys itself: push to `main` → scan-gated SHA image to ECR (OIDC only) → gated Terraform apply → migrations at boot under a dedicated DDL role → smoke-verified at `https://dev.app.avroassets.com` with automatic rollback paths (circuit breaker + smoke-failure task-def revert). Notable en-route findings: environment-bound GitHub jobs switch their OIDC sub to `environment:<name>` (trust updated); Prisma 7 relocated the datasource URL to `prisma.config.ts` and its schema engine must be pre-fetched for the read-only distroless runtime; Semgrep caught the unverified DB TLS hop — fixed properly by baking the RDS CA bundle (verify-full) rather than suppressing.
+
+**Open stakeholder items exiting Phase 2:**
+1. **Cost-allocation tags — still waiting on billing-data propagation.** Retried `ce:UpdateCostAllocationTagsStatus` this session (2026-07-17 late evening): still *"Tag keys not found"* — billing data hadn't propagated yet. **Agent action: retry at next session start.**
+2. **Google OIDC client** — instructions delivered to stakeholder (project `asset-mgr`, redirect URI `https://dev.app.avroassets.com/api/v1/auth/callback/google`); credentials will be consumed by the setup wizard / Identity Providers settings in Phase 3+, stored in Secrets Manager only.
+
 ## Scheduled re-evaluations
 
 - **Phase 4 start — Graphify.** Re-evaluate installing Graphify (open-source knowledge-graph codebase index, `pip install graphifyy`) to cut agent token costs once the repo exceeds ~500 files: verify its Claude Code `PreToolUse` hook is fixed and compatible with the `.agents/` guardrail chain, add `graphify-out/` to ignore files, and trial it on structural queries. Skip if the repo is still small or churning heavily. *(Stakeholder request, 2026-07-17.)*
@@ -131,11 +148,11 @@ Variance: agent delivery cost (tokens + AWS) vs. human-labor baseline, with note
 
 | Task | Description | Est. days | Human-equiv cost | Agent wall-clock | Model(s) | Input tokens | Output tokens | Token cost | AWS cost delta | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| P2-01 | ECR + publish job | 1 | $1,600 | | | | | | | Planned | |
-| P2-02 | Infra pipeline (infra-cd.yml) | 3 | $4,800 | | | | | | | Planned | |
-| P2-03 | Migration-at-boot entrypoint | 1 | $1,600 | | | | | | | Planned | |
-| P2-04 | Runtime config loader | 1 | $1,600 | | | | | | | Planned | |
-| P2-05 | End-to-end skeleton verification | 0.5 | $800 | | | | | | | Planned | |
+| P2-01 | ECR + publish job | 1 | $1,600 | 0.2 h | Fable 5 | ~40,000 fresh + cache (see P0 method note) | ~6,000 | ~$2 incl. cache-read share | $0/mo (ECR storage pennies, in P1-07 line) | Done 2026-07-17 | app-ci `publish` job: OIDC → `gha-app-push`, loads the exact artifact that passed image-scan, tags with commit SHA (immutable-tag repo from P1-07), pushes + verifies in ECR, exposes tag as workflow output. AC verified: run 29625158873 landed `c9b0455…` in ECR; GitHub Secrets contain no AWS keys (CI-412) |
+| P2-02 | Infra pipeline (infra-cd.yml) | 3 | $4,800 | 1.3 h | Fable 5 | ~220,000 fresh + cache (see P0 method note) | ~30,000 | ~$9 incl. cache-read share | $0/mo (Actions free tier) | Done 2026-07-17 | Full D§17.2 pipeline: gate (blocks on app-ci failure) → static (fmt/validate/tflint+aws ruleset/Checkov, all roots) → preflight (role identity, state+lock, ACM ISSUED, image-tag resolution incl. infra-only redeploy of current tag, ECR existence, secret shells, EIP/VPC quota) → plan (saved artifact) → Terratest plan-tests → apply in reviewer-less `dev` GitHub Environment → services-stable → smoke (healthz 200, TLS 1.3) with task-def rollback. ACs verified: run 29626152708 gated out after the semgrep-failed app-ci run; RDS `publicly_accessible=true` demonstrated to fail `TestRDSInstanceFlags` locally, reverted. Fixes en route: tflint conditional NAT route target; environment-bound jobs present `environment:` OIDC subs — trust updated (both repo-claim forms) via bootstrap |
+| P2-03 | Migration-at-boot entrypoint | 1 | $1,600 | 1.0 h | Fable 5 | ~180,000 fresh + cache (see P0 method note) | ~22,000 | ~$7 incl. cache-read share | $0.04/mo (db-roles secret) | Done 2026-07-17 | `dist/entrypoint.js`: verify-or-create `app_migrate` (DDL) / `app_runtime` (DML-only) roles, passwords minted on first boot into `asset-mgr/dev/db-roles` via task role (never logged/in TF); `prisma migrate deploy` as app_migrate; server as app_runtime; failure → exit 1 → circuit-breaker rollback. AC verified locally (bad migration aborts; good migration applies) and live in dev (first-boot secret init + boot-complete in CloudWatch; readyz 200 on app_runtime). Gotchas: Prisma 7 moved datasource url to `prisma.config.ts`; schema engine fetched at build for debian13 (read-only rootfs); Semgrep caught unverified TLS → RDS CA bundle baked, verify-full |
+| P2-04 | Runtime config loader | 1 | $1,600 | 0.4 h | Fable 5 | ~90,000 fresh + cache (see P0 method note) | ~13,000 | ~$4 incl. cache-read share | $0/mo | Done 2026-07-17 | Global `ConfigModule`: zod-validated typed env; failures name the field never the value (NFR-225 #6); `.env` fallback via Node-native `util.parseEnv` (no dotenv dep), non-production only, real env wins, empty strings treated as unset; PrismaService/main.ts consume it. AC verified live: task definition plain `environment` carries only non-secret values (host/port/names/prefix); DB credential arrives via `secrets` ARN. 5 unit tests incl. no-value-leakage assertion. Gotcha: `process.loadEnvFile` writes don't surface under Jest — parseEnv is pure and testable |
+| P2-05 | End-to-end skeleton verification | 0.5 | $800 | 0.2 h | Fable 5 | ~30,000 fresh + cache (see P0 method note) | ~4,000 | ~$2 incl. cache-read share | $0/mo | Done 2026-07-17 | **M1 gate passed:** push → app-ci (scan-gated SHA image `3f78e30…` in ECR) → infra-cd (gate/static/preflight/plan/plan-tests/apply/smoke all green, run 29626437529) → SPA over HTTPS at dev.app.avroassets.com, `/healthz` + `/readyz` 200 against RDS **as app_runtime**, boot logs in CloudWatch (`/ecs/asset-mgmt-dev/app`). Rollback safety net live: circuit breaker + smoke-failure task-def rollback |
 
 ### Phase 3 — Authentication, Sessions, RBAC
 
