@@ -16,6 +16,12 @@ variable "github_repo_immutable" {
   default     = ""
 }
 
+variable "deploy_environments" {
+  description = "GitHub Environment names whose jobs may assume the roles (environment-bound jobs present environment: subs instead of ref:)"
+  type        = list(string)
+  default     = ["dev"]
+}
+
 variable "name_prefix" {
   description = "Project-level prefix (roles are account-global, not per-env)"
   type        = string

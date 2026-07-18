@@ -25,10 +25,14 @@ locals {
   # GitHub's OIDC sub claim for branch-scoped workflow runs. Tokens may
   # carry either the classic form or the ID-annotated immutable form
   # (repo:org@id/repo@id:...), so trust both exact values — no wildcards.
-  branch_subs = compact([
-    "repo:${var.github_repo}:ref:refs/heads/${var.deploy_branch}",
-    var.github_repo_immutable != "" ? "repo:${var.github_repo_immutable}:ref:refs/heads/${var.deploy_branch}" : "",
-  ])
+  # Jobs bound to a GitHub Environment present `environment:<name>` subs
+  # instead of the ref form (the infra-cd apply job runs in one), so those
+  # exact values are trusted too.
+  repos = compact([var.github_repo, var.github_repo_immutable != "" ? var.github_repo_immutable : ""])
+  branch_subs = concat(
+    [for r in local.repos : "repo:${r}:ref:refs/heads/${var.deploy_branch}"],
+    flatten([for r in local.repos : [for e in var.deploy_environments : "repo:${r}:environment:${e}"]]),
+  )
 }
 
 resource "aws_iam_openid_connect_provider" "github" {
