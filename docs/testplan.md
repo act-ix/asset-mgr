@@ -157,8 +157,8 @@ This document provides the **inverse view** the other baselines do not: for ever
 
 | Req | Method | AC | Owning suite / task | Test / evidence reference | Status |
 |---|---|---|---|---|---|
-| FR-160 | E2E + Inspection | — | P9-03 (both flows); P10-01 (no password storage) | — | Planned |
-| FR-161 | Integration | — | P3-02 (View Only default; deactivated rejected; FR-183 exception) | — | Planned |
+| FR-160 | E2E + Inspection | — | P9-03 (both flows); P10-01 (no password storage) | Interim (P3-02, 2026-07-19): `app/src/auth/oidc.service.spec.ts` (PKCE params, state/nonce parked pre-auth, replayed/forged state rejected, hd claim enforced, no-ID-token rejected, session regeneration); schema has no password column (D§5.1). Live-flow E2E lands P9-03 | Partial |
+| FR-161 | Integration | — | P3-02 (View Only default; deactivated rejected; FR-183 exception) | P3-02 (2026-07-19): `app/test/integration/users.integration.ts` (first sign-in → VIEW_ONLY; role survives re-login; (idp,subject) matching; deactivated surfaced + last_login frozen; CITEXT uniqueness) + `oidc.service.spec.ts` (deactivated rejected at callback). FR-183 bootstrap exception lands P8-09 | Partial |
 | FR-165 | API | AC-01 | P9-02 (negative matrix per role/endpoint group) | — | Planned |
 | FR-166 | API + Inspection | AC-01 | P9-02 (direct calls); P3-07 (undecorated route fails startup) | — | Planned |
 | FR-170 | Integration + Inspection | — | P8-03 (fixture sync); P10-01 (scope config) | — | Planned |
@@ -173,7 +173,7 @@ This document provides the **inverse view** the other baselines do not: for ever
 | Req | Method | AC | Owning suite / task | Test / evidence reference | Status |
 |---|---|---|---|---|---|
 | FR-180 #1–#5 | API/contract | AC-12 | P8-04/P8-05 (secret masking; settings take effect) | — | Planned |
-| FR-180 #6 | API/contract | — | P8-04 (last-enabled-IdP rejected; masked reads) | — | Planned |
+| FR-180 #6 | API/contract | — | P8-04 (last-enabled-IdP rejected; masked reads) | Interim (P3-02, 2026-07-19): `app/src/auth/idp-config.service.spec.ts` — OIDC config loaded at runtime from app_settings + Secrets Manager, clientId/secret change takes effect without restart (P3-02 AC), invalidate() hard reset, tenant-specific MS issuer, malformed config treated as not-configured. Settings API itself lands P8-04 | Partial |
 | FR-180 #7 | API/contract | AC-13 | P8-05 (one-per-category enforcement; archive blocked while assigned; usage display) | — | Planned |
 | FR-181 | Integration | — | P3-08 (audit rows; secrets as "changed") | — | Planned |
 | FR-182 | Contract + Integration | — | P8-04 (write-only creds; test-connection pass/fail; folder creation) | — | Planned |

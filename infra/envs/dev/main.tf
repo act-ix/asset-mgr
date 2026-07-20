@@ -105,6 +105,7 @@ module "ecs" {
   secrets_kms_key_arn       = module.secrets.secrets_kms_key_arn
   secret_arn_prefix         = module.secrets.secret_arn_prefix
   secrets_prefix            = "asset-mgr/dev" # checkov:skip=CKV_SECRET_6 not a secret — Secrets Manager name prefix
+  app_origin                = "https://dev.app.avroassets.com"
 
   attachments_bucket_arn  = module.attachments.bucket_arn
   attachments_kms_key_arn = module.attachments.kms_key_arn

@@ -150,6 +150,9 @@ async function bootstrapRoles(passwords: DbRolePasswords): Promise<void> {
     await ensureRole(RUNTIME_ROLE, passwords.app_password);
 
     const db = client.escapeIdentifier(process.env.DB_NAME!);
+    // Trusted extensions need CREATE on the database, which app_migrate does
+    // not have — install them here on the master connection (idempotent).
+    await client.query('CREATE EXTENSION IF NOT EXISTS citext');
     await client.query(`GRANT CONNECT ON DATABASE ${db} TO ${MIGRATE_ROLE}, ${RUNTIME_ROLE}`);
     await client.query(`GRANT USAGE, CREATE ON SCHEMA public TO ${MIGRATE_ROLE}`);
     await client.query(`GRANT USAGE ON SCHEMA public TO ${RUNTIME_ROLE}`);

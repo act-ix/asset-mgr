@@ -3,7 +3,15 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'generated/**', 'web/**', 'coverage/**', '*.mjs', '**/jest.config.js'],
+    ignores: [
+      'dist/**',
+      'generated/**',
+      'web/**',
+      'coverage/**',
+      '*.mjs',
+      '**/jest.config.js',
+      'test/integration/global-setup.js',
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,

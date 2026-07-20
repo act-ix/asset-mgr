@@ -352,6 +352,8 @@ resource "aws_ecs_task_definition" "app" {
         { name = "DB_PORT", value = tostring(var.db_port) },
         { name = "DB_NAME", value = var.db_name },
         { name = "SECRETS_PREFIX", value = var.secrets_prefix },
+        # Canonical origin for OIDC redirect URIs and CSRF Origin checks (D§7.1/7.4).
+        { name = "APP_ORIGIN", value = var.app_origin },
       ]
 
       secrets = [

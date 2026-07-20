@@ -26,6 +26,13 @@ const envSchema = z.object({
   // from .env / compose. Required in production — the insecure default only
   // ever applies to local dev/test.
   SESSION_SECRET: z.string().min(16).default('insecure-local-dev-session-secret'),
+  // Canonical application origin (OIDC redirect URIs, CSRF Origin checks —
+  // D§7.1/7.4). Set per environment by Terraform; localhost for dev.
+  APP_ORIGIN: z.url().default('http://localhost:3000'),
+  // Local-dev stand-ins for the oidc-* Secrets Manager shells (AWS resolves
+  // these from Secrets Manager at login time, never from env — FR-180 #6).
+  OIDC_GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
+  OIDC_MICROSOFT_CLIENT_SECRET: z.string().min(1).optional(),
   // Present only in AWS (set by Terraform on the task definition).
   SECRETS_PREFIX: z.string().min(1).optional(),
   AWS_REGION: z.string().min(1).optional(),
@@ -79,6 +86,18 @@ export class ConfigService {
   /** Session-cookie signing secret (D§7.2). Never log this. */
   get sessionSecret(): string {
     return this.env.SESSION_SECRET;
+  }
+
+  /** Canonical origin for redirect URIs and Origin validation. */
+  get appOrigin(): string {
+    return this.env.APP_ORIGIN;
+  }
+
+  /** Local-dev only: OIDC client secret from .env (AWS uses Secrets Manager). */
+  localIdpClientSecret(idp: 'google' | 'microsoft'): string | undefined {
+    return idp === 'google'
+      ? this.env.OIDC_GOOGLE_CLIENT_SECRET
+      : this.env.OIDC_MICROSOFT_CLIENT_SECRET;
   }
 
   /** Secrets Manager name prefix (e.g. `asset-mgr/dev`); absent locally. */

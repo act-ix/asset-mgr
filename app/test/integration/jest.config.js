@@ -9,5 +9,6 @@ module.exports = {
   testEnvironment: 'node',
   rootDir: '../..',
   testMatch: ['<rootDir>/test/integration/**/*.integration.ts'],
+  globalSetup: '<rootDir>/test/integration/global-setup.js',
   testTimeout: 30000,
 };

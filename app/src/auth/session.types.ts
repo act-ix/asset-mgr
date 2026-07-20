@@ -3,7 +3,10 @@
  * `sid`; everything else lives server-side in the `session` table.
  * P3-02 adds the short-lived pre-auth slot (OIDC state/nonce/PKCE verifier).
  */
-import 'express-session';
+import type { Session, SessionData } from 'express-session';
+
+/** What `req.session` actually is at runtime: the Session API plus our data. */
+export type AppSession = Session & Partial<SessionData>;
 
 declare module 'express-session' {
   interface SessionData {
@@ -13,5 +16,14 @@ declare module 'express-session' {
     loginAt?: number;
     /** Epoch ms of last authenticated request — 60 min rolling idle (D§7.3). */
     lastActivityAt?: number;
+    /** Short-lived OIDC pre-auth state (D§7.1): consumed (deleted) on the
+     *  first callback that presents its state, so a replay finds nothing. */
+    preAuth?: {
+      idp: 'google' | 'microsoft';
+      state: string;
+      nonce: string;
+      verifier: string;
+      createdAt: number;
+    };
   }
 }

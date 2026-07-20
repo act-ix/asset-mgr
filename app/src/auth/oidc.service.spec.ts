@@ -1,0 +1,197 @@
+// openid-client v6 is ESM-only; every test here injects its own OidcLib fake,
+// so keep Jest (CJS) from trying to parse the real module at all.
+jest.mock('openid-client', () => ({}));
+
+import type { Configuration } from 'openid-client';
+import { AppProblem, PROBLEM_TYPES } from '../common/errors/problem';
+import type { ConfigService } from '../config/config.service';
+import type { UsersService } from '../users/users.service';
+import type { IdpConfigService, ResolvedProvider } from './idp-config.service';
+import { OidcService, OidcLib } from './oidc.service';
+import type { AppSession } from './session.types';
+
+type Claims = Record<string, unknown>;
+
+function fakeSession(): AppSession {
+  const fns = {
+    save: (cb: (err?: unknown) => void) => cb(),
+    destroy: (cb: (err?: unknown) => void) => cb(),
+    regenerate(this: Record<string, unknown>, cb: (err?: unknown) => void) {
+      for (const key of Object.keys(this)) {
+        if (!(key in fns) && key !== 'id') delete this[key];
+      }
+      this.id = `regenerated-${Math.random()}`;
+      cb();
+    },
+  };
+  return { id: 'sid-original', ...fns } as unknown as AppSession;
+}
+
+function makeLib(claims: Claims | null): OidcLib {
+  const grant = jest.fn(() => Promise.resolve({ claims: () => claims }));
+  return {
+    randomPKCECodeVerifier: () => 'verifier-1',
+    calculatePKCECodeChallenge: () => Promise.resolve('challenge-1'),
+    randomState: () => 'state-1',
+    randomNonce: () => 'nonce-1',
+    buildAuthorizationUrl: (_config, params) =>
+      new URL(`https://idp.example/authorize?state=${params.state}`),
+    authorizationCodeGrant: grant as unknown as OidcLib['authorizationCodeGrant'],
+  };
+}
+
+const provider = (hd?: string): ResolvedProvider => ({
+  idp: 'google',
+  issuer: 'https://accounts.google.com',
+  clientId: 'client-1',
+  hd,
+  configuration: {} as Configuration,
+});
+
+const googleClaims: Claims = {
+  sub: 'google-sub-1',
+  email: 'user@example.com',
+  name: 'Example User',
+  hd: 'example.com',
+};
+
+interface Harness {
+  service: OidcService;
+  upsert: jest.Mock;
+}
+
+function makeService(opts: {
+  provider: ResolvedProvider | null;
+  claims?: Claims | null;
+  active?: boolean;
+}): Harness {
+  const idpConfig = {
+    resolve: jest.fn(() => Promise.resolve(opts.provider)),
+    invalidate: jest.fn(),
+  } as unknown as IdpConfigService;
+  const upsert = jest.fn(() =>
+    Promise.resolve({
+      id: 'user-1',
+      email: 'user@example.com',
+      displayName: 'Example User',
+      role: 'VIEW_ONLY',
+      active: opts.active ?? true,
+    }),
+  );
+  const users = { upsertFromIdp: upsert } as unknown as UsersService;
+  const config = { appOrigin: 'http://localhost:3000' } as ConfigService;
+  const lib = makeLib(opts.claims === undefined ? googleClaims : opts.claims);
+  return { service: new OidcService(idpConfig, users, config, lib), upsert };
+}
+
+const callbackUrl = (state: string): URL =>
+  new URL(`http://localhost:3000/api/v1/auth/callback/google?code=abc&state=${state}`);
+
+async function expectProblem(p: Promise<unknown>, type: string): Promise<void> {
+  await expect(p).rejects.toBeInstanceOf(AppProblem);
+  await expect(p).rejects.toMatchObject({ problemType: type });
+}
+
+describe('OidcService (P3-02, D§7.1 / FR-160/161)', () => {
+  it('startLogin parks state/nonce/verifier in the pre-auth session slot', async () => {
+    const { service } = makeService({ provider: provider() });
+    const session = fakeSession();
+    const url = await service.startLogin('google', session);
+
+    expect(url.searchParams.get('state')).toBe('state-1');
+    expect(session.preAuth).toMatchObject({
+      idp: 'google',
+      state: 'state-1',
+      nonce: 'nonce-1',
+      verifier: 'verifier-1',
+    });
+  });
+
+  it('startLogin reports idp-not-configured when no provider is set up (boot-without-IdP)', async () => {
+    const { service } = makeService({ provider: null });
+    await expectProblem(
+      service.startLogin('google', fakeSession()),
+      PROBLEM_TYPES.IDP_NOT_CONFIGURED,
+    );
+  });
+
+  it('happy path: upserts on (idp, sub), regenerates the session, sets the payload', async () => {
+    const { service, upsert } = makeService({ provider: provider() });
+    const session = fakeSession();
+    await service.startLogin('google', session);
+    await service.handleCallback('google', callbackUrl('state-1'), session);
+
+    expect(upsert).toHaveBeenCalledWith(
+      'google',
+      'google-sub-1',
+      'user@example.com',
+      'Example User',
+    );
+    expect(session.id).toMatch(/^regenerated-/); // NFR-201
+    expect(session.userId).toBe('user-1');
+    expect(session.role).toBe('VIEW_ONLY'); // FR-161 default
+    expect(session.loginAt).toBeGreaterThan(0);
+    expect(session.preAuth).toBeUndefined();
+  });
+
+  it('AC: a replayed state is rejected — the pre-auth slot is single-use', async () => {
+    const { service } = makeService({ provider: provider() });
+    const session = fakeSession();
+    await service.startLogin('google', session);
+    await service.handleCallback('google', callbackUrl('state-1'), session);
+
+    await expectProblem(
+      service.handleCallback('google', callbackUrl('state-1'), session),
+      PROBLEM_TYPES.LOGIN_FAILED,
+    );
+  });
+
+  it('rejects a state that does not match the parked one (and still consumes the slot)', async () => {
+    const { service } = makeService({ provider: provider() });
+    const session = fakeSession();
+    await service.startLogin('google', session);
+
+    await expectProblem(
+      service.handleCallback('google', callbackUrl('forged-state'), session),
+      PROBLEM_TYPES.LOGIN_FAILED,
+    );
+    expect(session.preAuth).toBeUndefined();
+  });
+
+  it('enforces the hd workspace-domain restriction on the returned claim', async () => {
+    const { service } = makeService({
+      provider: provider('example.com'),
+      claims: { ...googleClaims, hd: 'attacker.example' },
+    });
+    const session = fakeSession();
+    await service.startLogin('google', session);
+
+    await expectProblem(
+      service.handleCallback('google', callbackUrl('state-1'), session),
+      PROBLEM_TYPES.LOGIN_FAILED,
+    );
+  });
+
+  it('rejects deactivated accounts at callback (FR-161)', async () => {
+    const { service } = makeService({ provider: provider(), active: false });
+    const session = fakeSession();
+    await service.startLogin('google', session);
+
+    await expectProblem(
+      service.handleCallback('google', callbackUrl('state-1'), session),
+      PROBLEM_TYPES.ACCOUNT_DEACTIVATED,
+    );
+    expect(session.userId).toBeUndefined();
+  });
+
+  it('rejects a token response with no ID token claims', async () => {
+    const { service } = makeService({ provider: provider(), claims: null });
+    const session = fakeSession();
+    await service.startLogin('google', session);
+
+    await expectProblem(
+      service.handleCallback('google', callbackUrl('state-1'), session),
+      PROBLEM_TYPES.LOGIN_FAILED,
+    );
+  });
+});

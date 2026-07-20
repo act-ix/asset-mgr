@@ -78,6 +78,11 @@ variable "secrets_prefix" {
   type        = string
 }
 
+variable "app_origin" {
+  description = "Canonical application origin, e.g. https://dev.app.avroassets.com (OIDC redirect URIs, CSRF Origin checks — D§7.1/7.4)"
+  type        = string
+}
+
 variable "attachments_bucket_arn" {
   type = string
 }

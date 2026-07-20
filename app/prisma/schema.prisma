@@ -17,6 +17,39 @@ datasource db {
 // Server-side session store (P3-01, D§7.2 / NFR-201). Shape is dictated by
 // connect-pg-simple (sid/sess/expire, json not jsonb); the browser holds only
 // the opaque sid cookie. Payload: userId, role, loginAt, lastActivityAt.
+// Application users from SSO (D§5.1, FR-160/161). Matched on (idp, idp_subject);
+// role/idp CHECK constraints live in the migration SQL.
+model User {
+  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  email       String    @unique @db.Citext
+  displayName String    @map("display_name")
+  idp         String
+  idpSubject  String    @map("idp_subject")
+  role        String    @default("VIEW_ONLY")
+  active      Boolean   @default(true)
+  preferences Json      @default("{\"theme\":\"system\",\"emailNotifications\":true}")
+  lastLoginAt DateTime? @map("last_login_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  settingsUpdated AppSetting[]
+
+  @@unique([idp, idpSubject])
+  @@map("users")
+}
+
+// Non-secret settings only; secrets live in Secrets Manager (D§5.1/§13).
+model AppSetting {
+  key       String   @id
+  value     Json
+  updatedBy String?  @map("updated_by") @db.Uuid
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  updater User? @relation(fields: [updatedBy], references: [id], onDelete: SetNull)
+
+  @@map("app_settings")
+}
+
 model Session {
   sid    String   @id
   sess   Json     @db.Json
