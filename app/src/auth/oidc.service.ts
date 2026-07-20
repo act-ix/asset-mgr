@@ -132,6 +132,18 @@ export class OidcService {
       );
     }
 
+    // Tenant restriction (D§7.1, P3-03 AC): the tenant-specific issuer
+    // already fails foreign-tenant ID tokens at signature/issuer
+    // verification; this explicit tid check is defense in depth.
+    if (provider.tenantId && claims.tid !== provider.tenantId) {
+      throw new AppProblem(
+        PROBLEM_TYPES.LOGIN_FAILED,
+        'Sign-in could not be completed',
+        HttpStatus.UNAUTHORIZED,
+        'account belongs to a different Microsoft tenant',
+      );
+    }
+
     // Workspace-domain restriction (D§7.1): authoritative hd claim check.
     if (provider.hd && claims.hd !== provider.hd) {
       throw new AppProblem(

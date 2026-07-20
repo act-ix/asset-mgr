@@ -48,6 +48,14 @@ const provider = (hd?: string): ResolvedProvider => ({
   configuration: {} as Configuration,
 });
 
+const msProvider = (tenantId = 'tenant-good'): ResolvedProvider => ({
+  idp: 'microsoft',
+  issuer: `https://login.microsoftonline.com/${tenantId}/v2.0`,
+  clientId: 'client-ms',
+  tenantId,
+  configuration: {} as Configuration,
+});
+
 const googleClaims: Claims = {
   sub: 'google-sub-1',
   email: 'user@example.com',
@@ -182,6 +190,42 @@ describe('OidcService (P3-02, D§7.1 / FR-160/161)', () => {
       PROBLEM_TYPES.ACCOUNT_DEACTIVATED,
     );
     expect(session.userId).toBeUndefined();
+  });
+
+  it('P3-03 AC: a Microsoft account from a foreign tenant is rejected (tid check)', async () => {
+    const { service } = makeService({
+      provider: msProvider('tenant-good'),
+      claims: { sub: 'ms-sub-1', email: 'user@corp.example', name: 'MS User', tid: 'tenant-evil' },
+    });
+    const session = fakeSession();
+    await service.startLogin('microsoft', session);
+
+    await expectProblem(
+      service.handleCallback(
+        'microsoft',
+        new URL('http://localhost:3000/api/v1/auth/callback/microsoft?code=abc&state=state-1'),
+        session,
+      ),
+      PROBLEM_TYPES.LOGIN_FAILED,
+    );
+    expect(session.userId).toBeUndefined();
+  });
+
+  it('P3-03: a Microsoft account from the configured tenant signs in', async () => {
+    const { service, upsert } = makeService({
+      provider: msProvider('tenant-good'),
+      claims: { sub: 'ms-sub-1', email: 'user@corp.example', name: 'MS User', tid: 'tenant-good' },
+    });
+    const session = fakeSession();
+    await service.startLogin('microsoft', session);
+    await service.handleCallback(
+      'microsoft',
+      new URL('http://localhost:3000/api/v1/auth/callback/microsoft?code=abc&state=state-1'),
+      session,
+    );
+
+    expect(upsert).toHaveBeenCalledWith('microsoft', 'ms-sub-1', 'user@corp.example', 'MS User');
+    expect(session.userId).toBe('user-1');
   });
 
   it('rejects a token response with no ID token claims', async () => {

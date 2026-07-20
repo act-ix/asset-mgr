@@ -34,6 +34,8 @@ export interface ResolvedProvider {
   issuer: string;
   clientId: string;
   hd?: string;
+  /** Microsoft only: the configured Entra tenant (D§7.1 tenant restriction). */
+  tenantId?: string;
   configuration: oidc.Configuration;
 }
 
@@ -91,6 +93,7 @@ export class IdpConfigService {
       issuer,
       clientId: entry.clientId,
       hd: idp === 'google' ? (entry as { hd?: string }).hd : undefined,
+      tenantId: idp === 'microsoft' ? (entry as { tenantId: string }).tenantId : undefined,
       configuration: await configuration,
     };
   }
