@@ -38,14 +38,14 @@ Variance: agent delivery cost (tokens + AWS) vs. human-labor baseline, with note
 
 ## Running totals
 
-| Metric | Baseline (all 77 tasks) | Actual to date (through Phase 2, 2026-07-17) |
+| Metric | Baseline (all 77 tasks) | Actual to date (through Phase 3, 2026-07-19) |
 |---|---|---|
-| Engineer-days | 126.5 | 27 baseline-days delivered (Phases 0–2) in ~11.5 h agent wall-clock |
-| Human-equivalent cost | **$202,400** | $43,200 of baseline delivered |
-| Input tokens | — | Phase-0 window: ~5.75 M cache-write + ~1.21 M fresh + ~124.1 M cache-read (dashboard actuals); Phases 1–2 estimates: ~1.44 M fresh + cache (reconciliation pending) |
-| Output tokens | — | Phase-0 window: ~919,000 (dashboard actuals); Phases 1–2 estimates: ~212,000 (reconciliation pending) |
-| Agent token cost | — | ~$66 Phase-0 window (dashboard) + ~$45 Phase 1 + ~$24 Phase 2 (estimates) ≈ **~$135 total** |
-| AWS spend | — | ~$67/mo dev run-rate (full dev env live); `Project`/`Environment` cost-allocation tags Active since 2026-07-19 w/ backfill to 07-01 — CE actuals land in the Phase 3 report |
+| Engineer-days | 126.5 | 37 baseline-days delivered (Phases 0–3) in ~16.2 h agent wall-clock |
+| Human-equivalent cost | **$202,400** | $59,200 of baseline delivered |
+| Input tokens | — | Phase-0 window: ~5.75 M cache-write + ~1.21 M fresh + ~124.1 M cache-read (dashboard actuals); Phases 1–3 estimates: ~8.3 M fresh + cache (reconciliation pending) |
+| Output tokens | — | Phase-0 window: ~919,000 (dashboard actuals); Phases 1–3 estimates: ~407,000 (reconciliation pending) |
+| Agent token cost | — | ~$66 Phase-0 window (dashboard) + ~$45 Phase 1 + ~$24 Phase 2 + ~$23 Phase 3 (estimates) ≈ **~$158 total** |
+| AWS spend | — | ~$67/mo dev run-rate (full dev env live); CE project-tagged actuals began landing 2026-07-19 ($0.87 that day); pre-07-19 backfill still propagating |
 
 ## Phase cost reports
 
@@ -108,6 +108,28 @@ Variance: agent delivery cost (tokens + AWS) vs. human-labor baseline, with note
 **Open stakeholder items exiting Phase 2:**
 1. **Cost-allocation tags — RESOLVED 2026-07-19.** After CE's initial ingestion completed (retries on 07-17 and 07-18 hit *"Tag keys not found"*, then `DataUnavailableException` confirmed ingestion was the blocker), `ce:UpdateCostAllocationTagsStatus` succeeded: **`Project` and `Environment` are Active**. A tag backfill to 2026-07-01 was requested (status PROCESSING, completes within ~24 h) so the Phase-1/2 spend is tagged retroactively. `GetCostAndUsage` responds (amounts still $0 for 07-17/18 — cost amounts lag a day or two behind enablement); project-filtered actuals become pullable for the next phase report via `--filter` on `Project = asset-mgr`.
 2. **Google OIDC client** — instructions delivered to stakeholder (project `asset-mgr`, redirect URI `https://dev.app.avroassets.com/api/v1/auth/callback/google`); credentials will be consumed by the setup wizard / Identity Providers settings in Phase 3+, stored in Secrets Manager only.
+
+### Phase 3 Cost Report — 2026-07-19
+
+| Task | Human labor baseline | Input tokens (fresh) | Output tokens | Token cost (incl. cache share) | AWS cost delta (monthly) |
+|---|---|---|---|---|---|
+| P3-01 | $1,600 | ~1,200,000 | ~35,000 | ~$4.10 | $0 (session-secret shell reused) |
+| P3-02 | $4,000 | ~1,900,000 | ~55,000 | ~$6.40 | $0 |
+| P3-03 | $1,600 | ~300,000 | ~8,000 | ~$1.00 | $0 |
+| P3-04 | $1,600 | ~600,000 | ~18,000 | ~$2.10 | $0 |
+| P3-05 | $1,600 | ~700,000 | ~20,000 | ~$2.40 | $0 |
+| P3-06 | $800 | ~400,000 | ~10,000 | ~$1.30 | $0 |
+| P3-07 | $1,600 | ~500,000 | ~14,000 | ~$1.70 | $0 |
+| P3-08 | $2,400 | ~900,000 | ~24,000 | ~$3.00 | $0 |
+| P3-09 | $800 | ~400,000 | ~11,000 | ~$1.40 | $0 |
+| **PHASE TOTAL** | **$16,000** | **~6,900,000** | **~195,000** | **~$23.40** | **$0 (run-rate unchanged, ~$67/mo)** |
+
+**Variance:** agent delivery cost ≈ **$23** (estimate; cache-read share included per the Phase-0 method fix) vs. a **$16,000** human-labor baseline (~0.15%) at ~4.7 h wall-clock vs. 10 estimated engineer-days. **Stakeholder action: reconcile against the Cursor usage dashboard** for the Phase-3 window (2026-07-19) and correct rows if needed. No new AWS resources — the phase consumed the pre-provisioned session-secret and OIDC secret shells from P1-06. **First CE tagged actuals landed:** `Project = asset-mgr` filter returns $0.87 for 2026-07-19 (total account $1.45 that day); earlier days still show $0 pending the backfill/ingestion lag, so run-rate reconciliation against the ~$67/mo estimate moves to the Phase 4 report. Phase highlights: full OIDC login (Google + Microsoft, Authorization Code + PKCE, runtime-configurable from `app_settings` + Secrets Manager without task restarts), server sessions in Postgres with idle/absolute timeouts, CSRF + RBAC with deny-by-default startup assertion, append-only `audit_log` enforced at the DB-grant level, `/me` + preferences, and the client session UX (55-min warning modal, global 401 redirect, login page) with a 4-test Playwright suite on a virtual clock. Notable en-route findings: `express-session` table managed by Prisma migration rather than store auto-create; `CITEXT` extension created at boot by the master connection; ID-token `tid` check for Microsoft tenant isolation; ALS-based audit context propagation through NestJS interceptors.
+
+**Open stakeholder items exiting Phase 3:**
+1. **Google OIDC credentials — delivered (2026-07-19).** Stakeholder created the Google Cloud project and OAuth client. Values enter the system via the setup wizard / Identity Providers settings (Phase 8) or can be seeded into `asset-mgr/dev/oidc-google` + `app_settings` for interim dev login testing — no repo/TF storage.
+2. **Microsoft Entra client** — not yet created; needed before Microsoft login can be exercised in dev. Tenant ID is wizard/settings input (no longer a deployment blocker); guest-account policy decision remains external.
+3. **CE backfill** — confirm pre-07-19 tagged costs appear, then the Phase 4 report reconciles the dev run-rate against actuals.
 
 ## Scheduled re-evaluations
 
