@@ -1,6 +1,8 @@
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
+import { Public } from '../auth/roles.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 
+@Public() // ALB health checks carry no session (FR-166 exemption by design)
 @Controller()
 export class HealthController {
   constructor(private readonly prisma: PrismaService) {}

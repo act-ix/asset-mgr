@@ -1,5 +1,6 @@
 import { Body, Controller, HttpCode, Ip, Post, UsePipes } from '@nestjs/common';
 import { z } from 'zod';
+import { Public } from '../auth/roles.decorator';
 import { logger } from '../common/logging/logger';
 import { ZodValidationPipe } from '../common/validation/zod-validation.pipe';
 
@@ -22,8 +23,9 @@ const MAX_REPORTS_PER_WINDOW = 10;
  * reports here so client failures are operator-visible. Rate-limited per
  * caller; keyed by session once auth lands (P3), by IP until then.
  * Auth note: this endpoint is public by design — errors can occur before
- * login; the @Public decorator attaches when the FR-166 guard lands (P3-03).
+ * login (rate-limited per IP as the backstop).
  */
+@Public()
 @Controller('client-errors')
 export class ClientErrorsController {
   private readonly windows = new Map<string, { count: number; resetAt: number }>();

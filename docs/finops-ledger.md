@@ -161,7 +161,7 @@ Variance: agent delivery cost (tokens + AWS) vs. human-labor baseline, with note
 | P3-01 | Session infrastructure | 1 | $1,600 | ~0.8 h | Fable 5 | ~1.2M | ~35k | ~$4.10 | ~$0 (no new AWS resources; session-secret shell reused) | Done | 2026-07-19 |
 | P3-02 | Google OIDC login | 2.5 | $4,000 | ~1.2 h | Fable 5 | ~1.9M | ~55k | ~$6.40 | ~$0 (APP_ORIGIN env var only; deploys via existing pipeline) | Done | 2026-07-19 |
 | P3-03 | Microsoft OIDC login | 1 | $1,600 | ~0.2 h | Fable 5 | ~0.3M | ~8k | ~$1.00 | $0 | Done | 2026-07-19 |
-| P3-04 | Idle and absolute timeout | 1 | $1,600 | | | | | | | Planned | |
+| P3-04 | Idle and absolute timeout | 1 | $1,600 | ~0.4 h | Fable 5 | ~0.6M | ~18k | ~$2.10 | $0 | Done | 2026-07-19 |
 | P3-05 | Client session UX | 1 | $1,600 | | | | | | | Planned | |
 | P3-06 | CSRF protection | 0.5 | $800 | | | | | | | Planned | |
 | P3-07 | RBAC guards | 1 | $1,600 | | | | | | | Planned | |
