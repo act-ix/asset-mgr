@@ -163,7 +163,7 @@ Variance: agent delivery cost (tokens + AWS) vs. human-labor baseline, with note
 | P3-03 | Microsoft OIDC login | 1 | $1,600 | ~0.2 h | Fable 5 | ~0.3M | ~8k | ~$1.00 | $0 | Done | 2026-07-19 |
 | P3-04 | Idle and absolute timeout | 1 | $1,600 | ~0.4 h | Fable 5 | ~0.6M | ~18k | ~$2.10 | $0 | Done | 2026-07-19 |
 | P3-05 | Client session UX | 1 | $1,600 | | | | | | | Planned | |
-| P3-06 | CSRF protection | 0.5 | $800 | | | | | | | Planned | |
+| P3-06 | CSRF protection | 0.5 | $800 | ~0.3 h | Fable 5 | ~0.4M | ~10k | ~$1.30 | $0 | Done | 2026-07-19 |
 | P3-07 | RBAC guards | 1 | $1,600 | | | | | | | Planned | |
 | P3-08 | Audit interceptor | 1.5 | $2,400 | | | | | | | Planned | |
 | P3-09 | `/me` + preferences API | 0.5 | $800 | | | | | | | Planned | |

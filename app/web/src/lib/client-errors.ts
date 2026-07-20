@@ -32,7 +32,7 @@ export function reportClientError(error: unknown, route?: string): void {
 
   void fetch('/api/v1/client-errors', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-asset-mgr-csrf': '1' },
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
     body: JSON.stringify(payload),
     credentials: 'same-origin',
     keepalive: true,

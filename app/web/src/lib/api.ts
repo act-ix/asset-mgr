@@ -1,10 +1,11 @@
 /**
- * Fetch wrapper per D§11.1. The CSRF custom header is attached to every
- * request from day one (D§7.4 requires it on mutations; sending it on all
- * requests is harmless and keeps the wrapper simple). Non-OK responses are
- * parsed as RFC 7807 problem-details into ApiError (NFR-215).
+ * Fetch wrapper per D§11.1. The CSRF custom header (D§7.4:
+ * `X-Requested-With: XMLHttpRequest`) is attached to every request — the
+ * server requires it on mutations; sending it on all requests is harmless
+ * and keeps the wrapper simple. Non-OK responses are parsed as RFC 7807
+ * problem-details into ApiError (NFR-215).
  */
-const CSRF_HEADER = 'x-asset-mgr-csrf';
+const CSRF_HEADER = 'X-Requested-With';
 
 export interface ProblemDetails {
   type: string;
@@ -31,7 +32,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     ...init,
     headers: {
       Accept: 'application/json',
-      [CSRF_HEADER]: '1',
+      [CSRF_HEADER]: 'XMLHttpRequest',
       ...init?.headers,
     },
     credentials: 'same-origin',

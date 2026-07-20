@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { UsersModule } from '../users/users.module';
 import { AuthController } from './auth.controller';
 import { IdpConfigService } from './idp-config.service';
+import { CsrfGuard } from './csrf.guard';
 import { defaultOidcLib, OidcService, OIDC_LIB } from './oidc.service';
 import { SessionGuard } from './session.guard';
 
@@ -15,6 +16,8 @@ import { SessionGuard } from './session.guard';
     IdpConfigService,
     OidcService,
     { provide: OIDC_LIB, useValue: defaultOidcLib },
+    // Order matters: CSRF rejects forged mutations before any session work.
+    { provide: APP_GUARD, useClass: CsrfGuard },
     { provide: APP_GUARD, useClass: SessionGuard },
   ],
   exports: [IdpConfigService],
