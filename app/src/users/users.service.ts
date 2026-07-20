@@ -55,6 +55,16 @@ export class UsersService {
     };
   }
 
+  /** Shallow-merge a preferences patch into users.preferences (FR-176/177). */
+  async updatePreferences(id: string, patch: Record<string, unknown>): Promise<unknown> {
+    const res = await this.prisma.query(
+      `UPDATE users SET preferences = preferences || $2::jsonb, updated_at = NOW()
+       WHERE id = $1 RETURNING preferences`,
+      [id, JSON.stringify(patch)],
+    );
+    return (res.rows[0] as { preferences: unknown }).preferences;
+  }
+
   async findById(id: string): Promise<(AuthenticatedUser & { preferences: unknown }) | null> {
     const res = await this.prisma.query(
       'SELECT id, email, display_name, role, active, preferences FROM users WHERE id = $1',

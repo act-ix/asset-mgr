@@ -166,7 +166,7 @@ This document provides the **inverse view** the other baselines do not: for ever
 | FR-172 | API | — | P8-03 (typeahead excludes inactive) | — | Planned |
 | FR-175 | E2E | — | P8-06 · P9-03 (menu per role, 403) | — | Planned |
 | FR-176 | E2E | AC-06 | P8-06 · P9-03 | — | Planned |
-| FR-177 | E2E | AC-06 | P9-03 (cross-browser persistence) | — | Planned |
+| FR-177 | E2E | AC-06 | P9-03 (cross-browser persistence) | Interim (P3-09, 2026-07-19): `app/test/integration/me.integration.ts` — preference set via one agent returned after login from a second agent (separate cookie jars), merge preserves untouched keys, strict schema rejects unknown fields, CSRF enforced on the mutation. Browser-level E2E lands P9-03 | Partial |
 
 ### 5.7 Settings, Logging Destinations, Setup, Storage (FR-180…FR-184)
 
