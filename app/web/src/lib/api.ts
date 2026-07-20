@@ -52,6 +52,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       // non-JSON error body: keep the fallback problem
     }
+    // Global 401 handling (P3-05, D§7.3): an expired/absent session anywhere
+    // sends the user to the login page. The error still propagates so
+    // callers can settle their own state.
+    if (response.status === 401 && !window.location.pathname.startsWith('/login')) {
+      window.location.assign('/login?reason=expired');
+    }
     throw new ApiError(problem);
   }
   return (await response.json()) as T;
