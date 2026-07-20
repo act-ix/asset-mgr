@@ -5,12 +5,13 @@
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import { Module } from '@nestjs/common';
+import { AuditModule } from '../../src/audit/audit.module';
 import { ConfigModule } from '../../src/config/config.module';
 import { PrismaModule } from '../../src/prisma/prisma.module';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { UsersService } from '../../src/users/users.service';
 
-@Module({ imports: [ConfigModule, PrismaModule], providers: [UsersService] })
+@Module({ imports: [ConfigModule, PrismaModule, AuditModule], providers: [UsersService] })
 class UsersTestModule {}
 
 describe('UsersService.upsertFromIdp (P3-02, FR-161 / D§5.1)', () => {

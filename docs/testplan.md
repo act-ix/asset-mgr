@@ -191,7 +191,7 @@ This document provides the **inverse view** the other baselines do not: for ever
 | NFR-203 | Pipeline | AC-10 | P9-05 (encryption plan assertions); smoke TLS 1.3 | — | Planned |
 | NFR-204 | Pipeline + Inspection | AC-08 | gitleaks gate; P10-01 (no AWS keys in GitHub) | Interim (P1-06, 2026-07-17): 8 empty shells under `asset-mgr/dev/*` w/ dedicated CMK; `describe-secret` shows zero versions on all; plan output contains no `secret_string`; DB credential deferred to RDS-managed (P1-05) so no value in TF code/plan/state. P2-04 (2026-07-17): live task definition inspected — plain `environment` carries only non-secret values (host/port/names/prefix); DB credential injected via `secrets` ARN; db-roles passwords minted at boot, stored only in Secrets Manager | Partial |
 | NFR-205 | Pipeline + Inspection | AC-10 | P9-05 (SG assertions); P10-01 (IAM review incl. generated policy) | — | Planned |
-| NFR-206 | Integration | — | P3-08 (audit rows; DELETE denied) | — | Planned |
+| NFR-206 | Integration | — | P3-08 (audit rows; DELETE denied) | P3-08 (2026-07-19): `app/test/integration/audit.integration.ts` — one mutation → exactly one audit row with actor/IP/diff-only before-after; runtime-role grant probe shows UPDATE/DELETE denied on audit_log; rollback removes mutation + audit row together (in-transaction). `app/src/audit/audit.service.spec.ts` covers secret redaction + diff. Representative mutation is the P3-09 preferences update; asset-update rows land P4 on the same AuditService path | Partial |
 | NFR-207 | API + Inspection | — | P7-03 (View Only export omits buyer contact); P10-01 (retention config) | — | Planned |
 
 ### 5.9 UX and Error-Handling NFRs (NFR-210…NFR-215)

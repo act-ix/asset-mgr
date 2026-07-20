@@ -4,6 +4,7 @@ import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'node:path';
 import { ClientErrorsModule } from './client-errors/client-errors.module';
 import { ConfigModule } from './config/config.module';
+import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { JobsModule } from './jobs/jobs.module';
 import { SessionModule } from './auth/session.module';
@@ -24,6 +25,7 @@ import { PrismaModule } from './prisma/prisma.module';
     ConfigModule,
     PrismaModule,
     SessionModule,
+    AuditModule,
     AuthModule,
     JobsModule,
     HealthModule,

@@ -33,6 +33,7 @@ model User {
   updatedAt   DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
 
   settingsUpdated AppSetting[]
+  auditEntries    AuditLog[]
 
   @@unique([idp, idpSubject])
   @@map("users")
@@ -48,6 +49,26 @@ model AppSetting {
   updater User? @relation(fields: [updatedBy], references: [id], onDelete: SetNull)
 
   @@map("app_settings")
+}
+
+// Append-only audit trail (NFR-206, D§5.1). The app role has SELECT/INSERT
+// only; UPDATE/DELETE are revoked in the migration.
+model AuditLog {
+  id         BigInt    @id @default(autoincrement())
+  actorId    String?   @map("actor_id") @db.Uuid
+  action     String
+  entityType String    @map("entity_type")
+  entityId   String?   @map("entity_id") @db.Uuid
+  before     Json?
+  after      Json?
+  sourceIp   String?   @map("source_ip") @db.Inet
+  occurredAt DateTime  @default(now()) @map("occurred_at") @db.Timestamptz(6)
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([occurredAt])
+  @@map("audit_log")
 }
 
 model Session {

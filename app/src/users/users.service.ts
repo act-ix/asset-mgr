@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 export interface AuthenticatedUser {
@@ -20,7 +21,10 @@ interface UserRow {
 /** Application users from SSO (D§5.1). Matching key is (idp, idp_subject). */
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
 
   /**
    * Upsert on OIDC callback (D§7.1). First sign-in creates the row with
@@ -55,14 +59,31 @@ export class UsersService {
     };
   }
 
-  /** Shallow-merge a preferences patch into users.preferences (FR-176/177). */
+  /** Shallow-merge a preferences patch into users.preferences (FR-176/177),
+   *  audited in the same transaction (P3-08, NFR-206). */
   async updatePreferences(id: string, patch: Record<string, unknown>): Promise<unknown> {
-    const res = await this.prisma.query(
-      `UPDATE users SET preferences = preferences || $2::jsonb, updated_at = NOW()
-       WHERE id = $1 RETURNING preferences`,
-      [id, JSON.stringify(patch)],
-    );
-    return (res.rows[0] as { preferences: unknown }).preferences;
+    return this.prisma.transaction(async (client) => {
+      const beforeRes = await client.query(
+        'SELECT preferences FROM users WHERE id = $1 FOR UPDATE',
+        [id],
+      );
+      const before = (beforeRes.rows[0] as { preferences: unknown }).preferences;
+      const afterRes = await client.query(
+        `UPDATE users SET preferences = preferences || $2::jsonb, updated_at = NOW()
+         WHERE id = $1 RETURNING preferences`,
+        [id, JSON.stringify(patch)],
+      );
+      const after = (afterRes.rows[0] as { preferences: unknown }).preferences;
+
+      await this.audit.record(client, {
+        action: 'user.preferences_update',
+        entityType: 'user',
+        entityId: id,
+        before,
+        after,
+      });
+      return after;
+    });
   }
 
   async findById(id: string): Promise<(AuthenticatedUser & { preferences: unknown }) | null> {

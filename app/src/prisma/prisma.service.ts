@@ -1,5 +1,5 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
-import { Pool, QueryResult } from 'pg';
+import { Pool, PoolClient, QueryResult } from 'pg';
 import { logger } from '../common/logging/logger';
 import { ConfigService } from '../config/config.service';
 
@@ -36,6 +36,24 @@ export class PrismaService implements OnModuleDestroy {
       if (ms > SLOW_QUERY_MS) {
         logger.warn({ query: text, ms: Math.round(ms * 100) / 100 }, 'slow_query');
       }
+    }
+  }
+
+  /** Run `fn` inside one transaction on a pinned client. Mutations that
+   *  write audit rows use this so the row commits/rolls back with the
+   *  change it describes (NFR-206, D§4.2). */
+  async transaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await fn(client);
+      await client.query('COMMIT');
+      return result;
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
     }
   }
 
