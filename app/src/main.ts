@@ -19,6 +19,9 @@ process.on('uncaughtException', (err) => {
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
+  // Behind the ALB (TLS termination): trust X-Forwarded-* so req.secure and
+  // Secure cookies behave correctly (D§7.2/7.4).
+  (app.getHttpAdapter().getInstance() as import('express').Express).set('trust proxy', 1);
   // API namespace per D§6; health endpoints stay at the root for ALB checks.
   app.setGlobalPrefix('api/v1', { exclude: ['healthz', 'readyz'] });
   const port = app.get(ConfigService).port;

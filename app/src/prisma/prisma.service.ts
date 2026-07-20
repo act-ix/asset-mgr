@@ -14,7 +14,9 @@ const SLOW_QUERY_MS = 500; // NFR-226: warn on queries over 500 ms
  */
 @Injectable()
 export class PrismaService implements OnModuleDestroy {
-  private readonly pool: Pool;
+  /** Shared pool — also consumed by the session store (P3-01) and jobs that
+   *  need a pinned connection (advisory locks). */
+  readonly pool: Pool;
 
   constructor(config: ConfigService) {
     this.pool = new Pool({

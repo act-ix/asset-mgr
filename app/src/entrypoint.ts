@@ -58,19 +58,27 @@ function buildUrl(user: string, password: string, ssl?: 'pg' | 'prisma'): string
   return `postgresql://${auth}@${host}:${port}/${name}${params}`;
 }
 
-/** Read the db-roles secret; generate and store passwords on first boot. */
-async function ensureRolePasswords(): Promise<DbRolePasswords> {
+/**
+ * Verify-or-create a JSON secret under the app prefix (D§13a idempotency
+ * rule): return the existing value when every expected key is present;
+ * otherwise mint via `generate` and store it. Values are never logged.
+ */
+async function ensureJsonSecret<T extends Record<string, string>>(
+  name: string,
+  keys: readonly (keyof T)[],
+  generate: () => T,
+): Promise<T> {
   const { SecretsManagerClient, GetSecretValueCommand, PutSecretValueCommand } =
     await import('@aws-sdk/client-secrets-manager');
   const sm = new SecretsManagerClient({});
-  const secretId = `${process.env.SECRETS_PREFIX!}/db-roles`;
+  const secretId = `${process.env.SECRETS_PREFIX!}/${name}`;
 
   try {
     const current = await sm.send(new GetSecretValueCommand({ SecretId: secretId }));
     if (current.SecretString) {
-      const parsed = JSON.parse(current.SecretString) as Partial<DbRolePasswords>;
-      if (parsed.migrate_password && parsed.app_password) {
-        return parsed as DbRolePasswords;
+      const parsed = JSON.parse(current.SecretString) as Partial<T>;
+      if (keys.every((k) => typeof parsed[k] === 'string' && parsed[k])) {
+        return parsed as T;
       }
     }
   } catch (err) {
@@ -79,15 +87,37 @@ async function ensureRolePasswords(): Promise<DbRolePasswords> {
     if ((err as { name?: string }).name !== 'ResourceNotFoundException') throw err;
   }
 
-  const generated: DbRolePasswords = {
-    migrate_password: randomBytes(24).toString('base64url'),
-    app_password: randomBytes(24).toString('base64url'),
-  };
+  const generated = generate();
   await sm.send(
     new PutSecretValueCommand({ SecretId: secretId, SecretString: JSON.stringify(generated) }),
   );
-  logger.info({ secretId }, 'db-roles secret initialized (first boot)');
+  logger.info({ secretId }, 'secret initialized (first boot)');
   return generated;
+}
+
+/** Read the db-roles secret; generate and store passwords on first boot. */
+function ensureRolePasswords(): Promise<DbRolePasswords> {
+  return ensureJsonSecret<Record<keyof DbRolePasswords, string>>(
+    'db-roles',
+    ['migrate_password', 'app_password'],
+    () => ({
+      migrate_password: randomBytes(24).toString('base64url'),
+      app_password: randomBytes(24).toString('base64url'),
+    }),
+  );
+}
+
+/**
+ * Session-cookie signing secret (P3-01, D§7.2): resolved from Secrets
+ * Manager before the app loads. Minted on first boot with the same
+ * verify-or-create semantics the setup wizard uses (FR-183); the wizard /
+ * System Settings can rotate it later.
+ */
+async function ensureSessionSecret(): Promise<string> {
+  const { value } = await ensureJsonSecret<{ value: string }>('session-secret', ['value'], () => ({
+    value: randomBytes(48).toString('base64url'),
+  }));
+  return value;
 }
 
 /** Verify-or-create the migrate/runtime roles and their grant scaffolding.
@@ -171,6 +201,7 @@ async function start(): Promise<void> {
     await bootstrapRoles(passwords);
     await migrateDeploy(buildUrl(MIGRATE_ROLE, passwords.migrate_password, 'prisma'));
     process.env.DATABASE_URL = buildUrl(RUNTIME_ROLE, passwords.app_password, 'pg');
+    process.env.SESSION_SECRET = await ensureSessionSecret();
     logger.info('boot sequence complete (roles verified, migrations applied)');
   } else {
     // Local mode: single compose user owns the database.

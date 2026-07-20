@@ -13,3 +13,15 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+// Server-side session store (P3-01, D§7.2 / NFR-201). Shape is dictated by
+// connect-pg-simple (sid/sess/expire, json not jsonb); the browser holds only
+// the opaque sid cookie. Payload: userId, role, loginAt, lastActivityAt.
+model Session {
+  sid    String   @id
+  sess   Json     @db.Json
+  expire DateTime @db.Timestamp(6)
+
+  @@index([expire], map: "IDX_session_expire")
+  @@map("session")
+}

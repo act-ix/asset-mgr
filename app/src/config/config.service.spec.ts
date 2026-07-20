@@ -20,6 +20,7 @@ describe('loadEnv (P2-04, D§13)', () => {
         NODE_ENV: 'production',
         PORT: '3000',
         DATABASE_URL: 'postgresql://app_runtime:pw@db.internal:5432/assetmgr',
+        SESSION_SECRET: 's'.repeat(32), // resolved by the boot entrypoint (P3-01)
         SECRETS_PREFIX: 'asset-mgr/dev',
         AWS_REGION: 'us-east-1',
       },
@@ -27,6 +28,10 @@ describe('loadEnv (P2-04, D§13)', () => {
     );
     expect(env.SECRETS_PREFIX).toBe('asset-mgr/dev');
     expect(env.PORT).toBe(3000);
+  });
+
+  it('refuses to boot in production without an explicit SESSION_SECRET (D§7.2)', () => {
+    expect(() => loadEnv({ NODE_ENV: 'production' }, noEnvFile)).toThrow(/SESSION_SECRET/);
   });
 
   it('rejects invalid values naming the field but never the value', () => {
@@ -65,7 +70,7 @@ describe('loadEnv (P2-04, D§13)', () => {
     it('never reads .env when NODE_ENV=production', () => {
       const file = join(dir, '.env');
       writeFileSync(file, 'PORT=5555\n');
-      const env = loadEnv({ NODE_ENV: 'production' }, file);
+      const env = loadEnv({ NODE_ENV: 'production', SESSION_SECRET: 's'.repeat(32) }, file);
       expect(env.PORT).toBe(3000);
     });
   });

@@ -4,6 +4,8 @@ import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'node:path';
 import { ClientErrorsModule } from './client-errors/client-errors.module';
 import { ConfigModule } from './config/config.module';
+import { JobsModule } from './jobs/jobs.module';
+import { SessionModule } from './auth/session.module';
 import { ProblemDetailsFilter } from './common/errors/problem-details.filter';
 import { LatencyInterceptor } from './common/observability/latency.interceptor';
 import { TraceMiddleware } from './common/tracing/trace.middleware';
@@ -20,6 +22,8 @@ import { PrismaModule } from './prisma/prisma.module';
     }),
     ConfigModule,
     PrismaModule,
+    SessionModule,
+    JobsModule,
     HealthModule,
     ClientErrorsModule,
   ],

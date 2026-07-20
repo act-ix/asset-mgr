@@ -1,0 +1,17 @@
+/**
+ * Session payload contract (P3-01, D§7.2): the browser holds only the opaque
+ * `sid`; everything else lives server-side in the `session` table.
+ * P3-02 adds the short-lived pre-auth slot (OIDC state/nonce/PKCE verifier).
+ */
+import 'express-session';
+
+declare module 'express-session' {
+  interface SessionData {
+    userId?: string;
+    role?: string;
+    /** Epoch ms of login — absolute 12 h timeout anchor (D§7.3). */
+    loginAt?: number;
+    /** Epoch ms of last authenticated request — 60 min rolling idle (D§7.3). */
+    lastActivityAt?: number;
+  }
+}

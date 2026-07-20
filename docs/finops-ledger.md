@@ -158,7 +158,7 @@ Variance: agent delivery cost (tokens + AWS) vs. human-labor baseline, with note
 
 | Task | Description | Est. days | Human-equiv cost | Agent wall-clock | Model(s) | Input tokens | Output tokens | Token cost | AWS cost delta | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| P3-01 | Session infrastructure | 1 | $1,600 | | | | | | | Planned | |
+| P3-01 | Session infrastructure | 1 | $1,600 | ~0.8 h | Fable 5 | ~1.2M | ~35k | ~$4.10 | ~$0 (no new AWS resources; session-secret shell reused) | Done | 2026-07-19 |
 | P3-02 | Google OIDC login | 2.5 | $4,000 | | | | | | | Planned | |
 | P3-03 | Microsoft OIDC login | 1 | $1,600 | | | | | | | Planned | |
 | P3-04 | Idle and absolute timeout | 1 | $1,600 | | | | | | | Planned | |

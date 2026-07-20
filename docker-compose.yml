@@ -27,6 +27,7 @@ services:
     environment:
       DATABASE_URL: postgresql://app:app@db:5432/assetmgr
       PORT: '3000'
+      SESSION_SECRET: local-dev-only-session-secret # local-only; AWS envs mint theirs into Secrets Manager (P3-01)
     depends_on:
       db:
         condition: service_healthy

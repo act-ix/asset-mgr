@@ -21,6 +21,11 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   DATABASE_URL: z.string().min(1).default('postgresql://app:app@localhost:5432/assetmgr'),
+  // Session-cookie signing secret (D§7.2). In AWS the boot entrypoint
+  // resolves it from Secrets Manager before the app loads; locally it comes
+  // from .env / compose. Required in production — the insecure default only
+  // ever applies to local dev/test.
+  SESSION_SECRET: z.string().min(16).default('insecure-local-dev-session-secret'),
   // Present only in AWS (set by Terraform on the task definition).
   SECRETS_PREFIX: z.string().min(1).optional(),
   AWS_REGION: z.string().min(1).optional(),
@@ -49,6 +54,9 @@ export function loadEnv(
     const fields = parsed.error.issues.map((i) => i.path.join('.')).join(', ');
     throw new Error(`invalid runtime configuration: ${fields}`);
   }
+  if (parsed.data.NODE_ENV === 'production' && defined.SESSION_SECRET === undefined) {
+    throw new Error('invalid runtime configuration: SESSION_SECRET (required in production)');
+  }
   return parsed.data;
 }
 
@@ -66,6 +74,11 @@ export class ConfigService {
 
   get databaseUrl(): string {
     return this.env.DATABASE_URL;
+  }
+
+  /** Session-cookie signing secret (D§7.2). Never log this. */
+  get sessionSecret(): string {
+    return this.env.SESSION_SECRET;
   }
 
   /** Secrets Manager name prefix (e.g. `asset-mgr/dev`); absent locally. */
