@@ -39,9 +39,12 @@ const RUNTIME_ROLE = 'app_runtime';
 
 /**
  * TLS params differ by consumer: node-postgres understands
- * `sslmode=verify-full` (reads `sslrootcert` into the CA list), while the
- * Prisma engine only accepts prefer/disable/require and spells verification
- * `sslaccept=strict`. Both verify against the baked RDS CA bundle.
+ * `sslmode=verify-full` and reads the CA from `sslrootcert`, while the
+ * Prisma engine only accepts prefer/disable/require, spells verification
+ * `sslaccept=strict`, and reads the CA from `sslcert` (it silently ignores
+ * `sslrootcert` and falls back to the system trust store, which rejects the
+ * RDS chain — the exact failure behind the Phase 3 deploy rollbacks).
+ * Both verify against the baked RDS CA bundle.
  */
 function buildUrl(user: string, password: string, ssl?: 'pg' | 'prisma'): string {
   const host = process.env.DB_HOST!;
@@ -53,7 +56,7 @@ function buildUrl(user: string, password: string, ssl?: 'pg' | 'prisma'): string
     ssl === 'pg'
       ? `?sslmode=verify-full&sslrootcert=${ca}`
       : ssl === 'prisma'
-        ? `?sslmode=require&sslrootcert=${ca}&sslaccept=strict`
+        ? `?sslmode=require&sslcert=${ca}&sslaccept=strict`
         : '';
   return `postgresql://${auth}@${host}:${port}/${name}${params}`;
 }
