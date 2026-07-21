@@ -35,8 +35,18 @@ const promisify = (fn: (cb: (err?: unknown) => void) => void): Promise<void> =>
 
 export const saveSession = (session: AppSession): Promise<void> =>
   promisify((cb) => session.save(cb));
-const regenerateSession = (session: AppSession): Promise<void> =>
-  promisify((cb) => session.regenerate(cb));
+
+/**
+ * `regenerate()` destroys the old session and installs a NEW session object
+ * on `req.session` — the object we were handed is now detached, and writes
+ * to it land under the destroyed sid while the browser gets the new sid's
+ * cookie. Resolve with the live replacement so callers write to the session
+ * the browser will actually present.
+ */
+const regenerateSession = async (session: AppSession): Promise<AppSession> => {
+  await promisify((cb) => session.regenerate(cb));
+  return (session as unknown as { req: { session: AppSession } }).req.session;
+};
 
 /** Authorization Code + PKCE flow orchestration (D§7.1, FR-160/161). */
 @Injectable()
@@ -176,12 +186,12 @@ export class OidcService {
     }
 
     // Fresh session ID on privilege change (NFR-201).
-    await regenerateSession(session);
-    session.userId = user.id;
-    session.role = user.role;
-    session.loginAt = Date.now();
-    session.lastActivityAt = Date.now();
-    await saveSession(session);
+    const fresh = await regenerateSession(session);
+    fresh.userId = user.id;
+    fresh.role = user.role;
+    fresh.loginAt = Date.now();
+    fresh.lastActivityAt = Date.now();
+    await saveSession(fresh);
 
     logger.info({ event: 'login', idp, userId: user.id }, 'user signed in');
   }

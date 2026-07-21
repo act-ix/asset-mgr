@@ -12,19 +12,28 @@ import type { AppSession } from './session.types';
 
 type Claims = Record<string, unknown>;
 
-function fakeSession(): AppSession {
-  const fns = {
-    save: (cb: (err?: unknown) => void) => cb(),
-    destroy: (cb: (err?: unknown) => void) => cb(),
-    regenerate(this: Record<string, unknown>, cb: (err?: unknown) => void) {
-      for (const key of Object.keys(this)) {
-        if (!(key in fns) && key !== 'id') delete this[key];
-      }
-      this.id = `regenerated-${Math.random()}`;
-      cb();
-    },
-  };
-  return { id: 'sid-original', ...fns } as unknown as AppSession;
+/**
+ * Models real express-session semantics: `regenerate()` does NOT reset the
+ * object in place — it destroys the old session and installs a brand-new
+ * session object on `req.session`. Code that keeps writing to the old
+ * reference is writing to a detached session (the production P3-02 bug),
+ * so assertions must read the live session via `liveSession()`.
+ */
+function fakeSession(): { session: AppSession; liveSession: () => AppSession } {
+  const req: { session?: AppSession } = {};
+  const make = (id: string): AppSession =>
+    ({
+      id,
+      req,
+      save: (cb: (err?: unknown) => void) => cb(),
+      destroy: (cb: (err?: unknown) => void) => cb(),
+      regenerate: (cb: (err?: unknown) => void) => {
+        req.session = make(`regenerated-${Math.random()}`);
+        cb();
+      },
+    }) as unknown as AppSession;
+  req.session = make('sid-original');
+  return { session: req.session, liveSession: () => req.session! };
 }
 
 function makeLib(claims: Claims | null): OidcLib {
@@ -103,7 +112,7 @@ async function expectProblem(p: Promise<unknown>, type: string): Promise<void> {
 describe('OidcService (P3-02, D§7.1 / FR-160/161)', () => {
   it('startLogin parks state/nonce/verifier in the pre-auth session slot', async () => {
     const { service } = makeService({ provider: provider() });
-    const session = fakeSession();
+    const { session } = fakeSession();
     const url = await service.startLogin('google', session);
 
     expect(url.searchParams.get('state')).toBe('state-1');
@@ -118,14 +127,14 @@ describe('OidcService (P3-02, D§7.1 / FR-160/161)', () => {
   it('startLogin reports idp-not-configured when no provider is set up (boot-without-IdP)', async () => {
     const { service } = makeService({ provider: null });
     await expectProblem(
-      service.startLogin('google', fakeSession()),
+      service.startLogin('google', fakeSession().session),
       PROBLEM_TYPES.IDP_NOT_CONFIGURED,
     );
   });
 
   it('happy path: upserts on (idp, sub), regenerates the session, sets the payload', async () => {
     const { service, upsert } = makeService({ provider: provider() });
-    const session = fakeSession();
+    const { session, liveSession } = fakeSession();
     await service.startLogin('google', session);
     await service.handleCallback('google', callbackUrl('state-1'), session);
 
@@ -135,28 +144,31 @@ describe('OidcService (P3-02, D§7.1 / FR-160/161)', () => {
       'user@example.com',
       'Example User',
     );
-    expect(session.id).toMatch(/^regenerated-/); // NFR-201
-    expect(session.userId).toBe('user-1');
-    expect(session.role).toBe('VIEW_ONLY'); // FR-161 default
-    expect(session.loginAt).toBeGreaterThan(0);
-    expect(session.preAuth).toBeUndefined();
+    // The payload must land on the LIVE (regenerated) session — the one the
+    // browser's new cookie points at — not the detached pre-login object.
+    const live = liveSession();
+    expect(live.id).toMatch(/^regenerated-/); // NFR-201
+    expect(live.userId).toBe('user-1');
+    expect(live.role).toBe('VIEW_ONLY'); // FR-161 default
+    expect(live.loginAt).toBeGreaterThan(0);
+    expect(live.preAuth).toBeUndefined();
   });
 
   it('AC: a replayed state is rejected — the pre-auth slot is single-use', async () => {
     const { service } = makeService({ provider: provider() });
-    const session = fakeSession();
+    const { session, liveSession } = fakeSession();
     await service.startLogin('google', session);
     await service.handleCallback('google', callbackUrl('state-1'), session);
 
     await expectProblem(
-      service.handleCallback('google', callbackUrl('state-1'), session),
+      service.handleCallback('google', callbackUrl('state-1'), liveSession()),
       PROBLEM_TYPES.LOGIN_FAILED,
     );
   });
 
   it('rejects a state that does not match the parked one (and still consumes the slot)', async () => {
     const { service } = makeService({ provider: provider() });
-    const session = fakeSession();
+    const { session } = fakeSession();
     await service.startLogin('google', session);
 
     await expectProblem(
@@ -171,7 +183,7 @@ describe('OidcService (P3-02, D§7.1 / FR-160/161)', () => {
       provider: provider('example.com'),
       claims: { ...googleClaims, hd: 'attacker.example' },
     });
-    const session = fakeSession();
+    const { session } = fakeSession();
     await service.startLogin('google', session);
 
     await expectProblem(
@@ -182,14 +194,14 @@ describe('OidcService (P3-02, D§7.1 / FR-160/161)', () => {
 
   it('rejects deactivated accounts at callback (FR-161)', async () => {
     const { service } = makeService({ provider: provider(), active: false });
-    const session = fakeSession();
+    const { session, liveSession } = fakeSession();
     await service.startLogin('google', session);
 
     await expectProblem(
       service.handleCallback('google', callbackUrl('state-1'), session),
       PROBLEM_TYPES.ACCOUNT_DEACTIVATED,
     );
-    expect(session.userId).toBeUndefined();
+    expect(liveSession().userId).toBeUndefined();
   });
 
   it('P3-03 AC: a Microsoft account from a foreign tenant is rejected (tid check)', async () => {
@@ -197,7 +209,7 @@ describe('OidcService (P3-02, D§7.1 / FR-160/161)', () => {
       provider: msProvider('tenant-good'),
       claims: { sub: 'ms-sub-1', email: 'user@corp.example', name: 'MS User', tid: 'tenant-evil' },
     });
-    const session = fakeSession();
+    const { session, liveSession } = fakeSession();
     await service.startLogin('microsoft', session);
 
     await expectProblem(
@@ -208,7 +220,7 @@ describe('OidcService (P3-02, D§7.1 / FR-160/161)', () => {
       ),
       PROBLEM_TYPES.LOGIN_FAILED,
     );
-    expect(session.userId).toBeUndefined();
+    expect(liveSession().userId).toBeUndefined();
   });
 
   it('P3-03: a Microsoft account from the configured tenant signs in', async () => {
@@ -216,7 +228,7 @@ describe('OidcService (P3-02, D§7.1 / FR-160/161)', () => {
       provider: msProvider('tenant-good'),
       claims: { sub: 'ms-sub-1', email: 'user@corp.example', name: 'MS User', tid: 'tenant-good' },
     });
-    const session = fakeSession();
+    const { session, liveSession } = fakeSession();
     await service.startLogin('microsoft', session);
     await service.handleCallback(
       'microsoft',
@@ -225,12 +237,12 @@ describe('OidcService (P3-02, D§7.1 / FR-160/161)', () => {
     );
 
     expect(upsert).toHaveBeenCalledWith('microsoft', 'ms-sub-1', 'user@corp.example', 'MS User');
-    expect(session.userId).toBe('user-1');
+    expect(liveSession().userId).toBe('user-1');
   });
 
   it('rejects a token response with no ID token claims', async () => {
     const { service } = makeService({ provider: provider(), claims: null });
-    const session = fakeSession();
+    const { session } = fakeSession();
     await service.startLogin('google', session);
 
     await expectProblem(
