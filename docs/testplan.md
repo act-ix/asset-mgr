@@ -108,7 +108,7 @@ This document provides the **inverse view** the other baselines do not: for ever
 | FR-100 | API | — | Contract · P4-04 | — | Planned |
 | FR-101 | API | — | Contract · P4-04 (serial 409) | Interim (P4-01, 2026-07-21): `app/test/integration/core-schema.integration.ts` — serial UNIQUE and `AST-` sequence (`GENERATED ALWAYS`, direct writes rejected, monotonic) enforced at the DB level. API-level 409 lands P4-04 | Partial |
 | FR-102 | Integration | — | P4-02 (seed, deactivation) | P4-02 (2026-07-21): `app/test/integration/manufacturers.integration.ts` — full FR-102 seed present with category tags; dropdown filters by category ('Other' last); deactivation hides from dropdown, retains on existing asset, still manageable in settings; App Admin-only writes (View Only + HR 403); duplicate 409; strict param/body validation; create/update audited | Done |
-| FR-103 | Unit | — | P4-03 (spec unions, per category) | — | Planned |
+| FR-103 | Unit | — | P4-03 (spec unions, per category) | P4-03 (2026-07-21): `app/src/assets/spec-schemas.spec.ts` — valid/minimal/invalid payloads per category; unknown and cross-category fields rejected (strict); IMEI required for phones (15-digit, `imei2` optional); OS/storage dropdowns per category; MAC/battery/cores bounds; discriminated-union routing | Done |
 | FR-104 | E2E | — | P4-07 · P9-03 | — | Planned |
 | FR-105 | Integration | — | P4-04 (each transition rule) | — | Planned |
 | FR-110 | API | AC-11 | P4-04 (warranty `None` matrix) | Interim (P4-01, 2026-07-21): `app/test/integration/core-schema.integration.ts` — DB CHECK rejects `NONE`-with-dates, non-`NONE`-without-dates, and `end < start`; accepts the two valid shapes. API-level zod matrix lands P4-04 | Partial |
