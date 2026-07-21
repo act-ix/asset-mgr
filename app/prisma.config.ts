@@ -8,5 +8,9 @@ export default defineConfig({
   schema: 'prisma/schema.prisma',
   datasource: {
     url: env('DATABASE_URL'),
+    // Dev-only: `migrate diff --from-migrations` (the P4-01 drift check
+    // between hand-written migration SQL and the Prisma models) needs a
+    // scratch database. Never set in the container; harmless when absent.
+    ...(process.env.SHADOW_DATABASE_URL ? { shadowDatabaseUrl: env('SHADOW_DATABASE_URL') } : {}),
   },
 });

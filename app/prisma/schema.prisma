@@ -34,6 +34,8 @@ model User {
 
   settingsUpdated AppSetting[]
   auditEntries    AuditLog[]
+  assetsCreated   Asset[]      @relation("assetCreator")
+  assetsUpdated   Asset[]      @relation("assetUpdater")
 
   @@unique([idp, idpSubject])
   @@map("users")
@@ -69,6 +71,115 @@ model AuditLog {
   @@index([entityType, entityId])
   @@index([occurredAt])
   @@map("audit_log")
+}
+
+// ---------------------------------------------------------------------------
+// Core asset entities (P4-01, D§5.1). CHECK constraints, the AST- identity
+// sequence, and the FR-110 warranty-date rule live in the migration SQL —
+// Prisma models carry only what its schema language can express.
+// ---------------------------------------------------------------------------
+
+// Imported Google Workspace employees (FR-170); synced by P8-03, referenced
+// by assets.assigned_to from day one.
+model WorkspaceEmployee {
+  id           String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  googleId     String   @unique @map("google_id")
+  primaryEmail String   @unique @map("primary_email") @db.Citext
+  fullName     String   @map("full_name")
+  orgUnitPath  String?  @map("org_unit_path")
+  active       Boolean  @default(true)
+  lastSyncedAt DateTime @map("last_synced_at") @db.Timestamptz(6)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  assignedAssets Asset[]
+
+  @@map("workspace_employees")
+}
+
+// Seeded per FR-102; editable in System Settings (P4-02).
+model Manufacturer {
+  id         String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name       String   @unique
+  categories String[] // e.g. {'SMARTPHONE','TABLET'}
+  active     Boolean  @default(true)
+  sortOrder  Int      @default(0) @map("sort_order")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  assets Asset[]
+
+  @@map("manufacturers")
+}
+
+// Category/status/condition CHECKs, the DECOMMISSIONED-implies-unassigned
+// backstop (D§5.4), and GENERATED ALWAYS on asset_tag_seq are migration SQL.
+model Asset {
+  id                String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  assetTagSeq       BigInt   @default(autoincrement()) @map("asset_tag_seq") // renders as AST-000123
+  category          String
+  manufacturerId    String   @map("manufacturer_id") @db.Uuid
+  manufacturerOther String?  @map("manufacturer_other") // required iff manufacturer = 'Other'
+  model             String
+  modelNumber       String?  @map("model_number")
+  serialNumber      String   @unique @map("serial_number") // FR-101 DB-level uniqueness
+  physicalAssetTag  String?  @map("physical_asset_tag")
+  assignedTo        String?  @map("assigned_to") @db.Uuid
+  status            String   @default("IN_STOCK")
+  currentCondition  String   @map("current_condition")
+  notes             String?
+  specs             Json     @default("{}") // category-specific fields (D§5.2)
+  createdBy         String   @map("created_by") @db.Uuid
+  updatedBy         String   @map("updated_by") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  manufacturer Manufacturer       @relation(fields: [manufacturerId], references: [id])
+  assignee     WorkspaceEmployee? @relation(fields: [assignedTo], references: [id])
+  creator      User               @relation("assetCreator", fields: [createdBy], references: [id])
+  updater      User               @relation("assetUpdater", fields: [updatedBy], references: [id])
+  purchase     Purchase?
+  warranty     Warranty?
+
+  @@index([category])
+  @@index([status])
+  @@index([assignedTo])
+  @@map("assets")
+}
+
+model Purchase {
+  id                  String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  assetId             String   @unique @map("asset_id") @db.Uuid
+  price               Decimal  @db.Decimal(12, 2) // NUMERIC(12,2) — never floats
+  purchaseDate        DateTime @map("purchase_date") @db.Date
+  vendor              String
+  poInvoiceNumber     String?  @map("po_invoice_number")
+  paymentMethod       String?  @map("payment_method")
+  conditionAtPurchase String   @map("condition_at_purchase")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@map("purchases")
+}
+
+// FR-110 / AC-11: dates NULL iff warranty_type = 'NONE' — CHECK in migration.
+model Warranty {
+  id              String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  assetId         String    @unique @map("asset_id") @db.Uuid
+  warrantyType    String    @map("warranty_type") // 'MANUFACTURER','EXTENDED','APPLECARE','DELL_PROSUPPORT','NONE','OTHER'
+  startDate       DateTime? @map("start_date") @db.Date
+  endDate         DateTime? @map("end_date") @db.Date
+  providerContact String?   @map("provider_contact")
+  termsNotes      String?   @map("terms_notes")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([endDate]) // NULLs (type NONE) never match date scans
+  @@map("warranties")
 }
 
 model Session {

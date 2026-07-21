@@ -86,7 +86,7 @@ This document provides the **inverse view** the other baselines do not: for ever
 | AC-08 | CI-405, NFR-200, NFR-204 | Pipeline | P0-06/P9-04 run history | app-ci run 29600977241 (green, trivial PR #1) · run 29600976610 (red — gitleaks caught planted key, PR #2); ZAP/full evidence completes at P9-04 | Partial (P0-06 done 2026-07-17) |
 | AC-09 | CI-410 | Pipeline | P2-02 run history | infra-cd run 29626152708 skipped after failed app-ci run 29626116541 (gate job); green chain: app-ci 29626305355 → infra-cd 29626437529 (apply + smoke green) | Done (P2-02, 2026-07-17) |
 | AC-10 | INF-304/305, NFR-203/205 | Pipeline + Inspection | P9-05 plan tests + review | — | Planned |
-| AC-11 | FR-110, FR-141 | API + Integration | P4-04/P6-01 tests · P9-02 | — | Planned |
+| AC-11 | FR-110, FR-141 | API + Integration | P4-04/P6-01 tests · P9-02 | Interim (P4-01, 2026-07-21): DB-level warranty-`NONE` CHECK covered in `app/test/integration/core-schema.integration.ts`; API validation (P4-04) and notification-skip (P6-01) pending | Partial |
 | AC-12 | FR-180 #5, FR-111, FR-140, FR-155 | Integration | P8-05 tests · P9-02 | — | Planned |
 | AC-13 | FR-112, FR-111, FR-140, FR-155, FR-180 #7 | API + Integration | P4-09 tests · P9-02 (precedence matrix, bulk skip, archive guard, invariance) | — | Planned |
 | AC-14 | FR-135 #4, FR-112, FR-111 | Integration | P7-03 tests · P9-02 (horizon values per parameter source; residual floor; subtotals) | — | Planned |
@@ -106,12 +106,12 @@ This document provides the **inverse view** the other baselines do not: for ever
 | Req | Method | AC | Owning suite / task | Test / evidence reference | Status |
 |---|---|---|---|---|---|
 | FR-100 | API | — | Contract · P4-04 | — | Planned |
-| FR-101 | API | — | Contract · P4-04 (serial 409) | — | Planned |
+| FR-101 | API | — | Contract · P4-04 (serial 409) | Interim (P4-01, 2026-07-21): `app/test/integration/core-schema.integration.ts` — serial UNIQUE and `AST-` sequence (`GENERATED ALWAYS`, direct writes rejected, monotonic) enforced at the DB level. API-level 409 lands P4-04 | Partial |
 | FR-102 | Integration | — | P4-02 (seed, deactivation) | — | Planned |
 | FR-103 | Unit | — | P4-03 (spec unions, per category) | — | Planned |
 | FR-104 | E2E | — | P4-07 · P9-03 | — | Planned |
 | FR-105 | Integration | — | P4-04 (each transition rule) | — | Planned |
-| FR-110 | API | AC-11 | P4-04 (warranty `None` matrix) | — | Planned |
+| FR-110 | API | AC-11 | P4-04 (warranty `None` matrix) | Interim (P4-01, 2026-07-21): `app/test/integration/core-schema.integration.ts` — DB CHECK rejects `NONE`-with-dates, non-`NONE`-without-dates, and `end < start`; accepts the two valid shapes. API-level zod matrix lands P4-04 | Partial |
 | FR-111 | Unit | AC-02, AC-12, AC-13 | P4-05 (boundaries per parameter source, SQL/TS parity table) | — | Planned |
 | FR-112 | API + Integration | AC-13 | P4-09 (CRUD bounds; single/bulk/category assignment; precedence; archive guard; freeze + lifecycle invariance) | — | Planned |
 | FR-120 | API | — | P5-01 (role rejection) | — | Planned |

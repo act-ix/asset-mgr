@@ -194,7 +194,7 @@ Variance: agent delivery cost (tokens + AWS) vs. human-labor baseline, with note
 
 | Task | Description | Est. days | Human-equiv cost | Agent wall-clock | Model(s) | Input tokens | Output tokens | Token cost | AWS cost delta | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| P4-01 | Schema migration: core entities | 1.5 | $2,400 | | | | | | | Planned | |
+| P4-01 | Schema migration: core entities | 1.5 | $2,400 | ~0.5 h | Fable 5 | ~0.8M | ~22k | ~$2.70 | $0 (schema only; existing RDS) | Done | 2026-07-21. Prisma models + hand-written migration for `workspace_employees`, `manufacturers`, `assets`, `purchases`, `warranties` with all D§5.1 CHECKs, `AST-` identity (`GENERATED ALWAYS`), FR-110 warranty-`NONE` CHECK, D§5.4 decommissioned-unassigned backstop, FR-101 serial UNIQUE; `lifecycle_months`/`residual_value` seeds (DEC-01/02). AC verified: applied to seeded local DB and empty DB; drift check migrations↔models clean (needed `shadowDatabaseUrl` in `prisma.config.ts`, dev-only); 12 integration tests on DB-level invariants |
 | P4-02 | Manufacturer seed + management API | 1 | $1,600 | | | | | | | Planned | |
 | P4-03 | Spec schemas (zod discriminated union) | 1 | $1,600 | | | | | | | Planned | |
 | P4-04 | Asset API | 3 | $4,800 | | | | | | | Planned | |
