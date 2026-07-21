@@ -14,6 +14,7 @@ export const PROBLEM_TYPES = {
   LOGIN_FAILED: 'auth/login-failed',
   ACCOUNT_DEACTIVATED: 'auth/account-deactivated',
   ASSET_DUPLICATE_SERIAL: 'asset/duplicate-serial',
+  MANUFACTURER_DUPLICATE_NAME: 'manufacturer/duplicate-name',
   ASSET_INVALID_TRANSITION: 'asset/invalid-transition',
   ATTACHMENT_TYPE_NOT_ALLOWED: 'attachment/type-not-allowed',
   DECOMMISSION_READ_ONLY: 'decommission/read-only',

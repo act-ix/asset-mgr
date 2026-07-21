@@ -12,6 +12,7 @@ import { ProblemDetailsFilter } from './common/errors/problem-details.filter';
 import { LatencyInterceptor } from './common/observability/latency.interceptor';
 import { TraceMiddleware } from './common/tracing/trace.middleware';
 import { HealthModule } from './health/health.module';
+import { ManufacturersModule } from './manufacturers/manufacturers.module';
 import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
@@ -30,6 +31,7 @@ import { PrismaModule } from './prisma/prisma.module';
     JobsModule,
     HealthModule,
     ClientErrorsModule,
+    ManufacturersModule,
   ],
   providers: [
     // Global error contract + request observability (P0-07, NFR-215/225/226).

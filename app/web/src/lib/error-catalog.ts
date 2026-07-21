@@ -15,6 +15,7 @@ const CATALOG: Record<string, string> = {
   'auth/login-failed': 'Sign-in could not be completed. Please try again.',
   'auth/account-deactivated': 'This account has been deactivated. Contact your administrator.',
   'asset/duplicate-serial': 'An asset with this serial number already exists.',
+  'manufacturer/duplicate-name': 'A manufacturer with this name already exists.',
   'asset/invalid-transition': 'This status change is not allowed from the current state.',
   'attachment/type-not-allowed': 'This file type is not allowed.',
   'decommission/read-only': 'Decommissioned assets are read-only.',
