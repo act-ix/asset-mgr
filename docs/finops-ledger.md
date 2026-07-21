@@ -133,7 +133,7 @@ Variance: agent delivery cost (tokens + AWS) vs. human-labor baseline, with note
 
 ## Scheduled re-evaluations
 
-- **Phase 4 start — Graphify.** Re-evaluate installing Graphify (open-source knowledge-graph codebase index, `pip install graphifyy`) to cut agent token costs once the repo exceeds ~500 files: verify its Claude Code `PreToolUse` hook is fixed and compatible with the `.agents/` guardrail chain, add `graphify-out/` to ignore files, and trial it on structural queries. Skip if the repo is still small or churning heavily. *(Stakeholder request, 2026-07-17.)*
+- **Phase 7 start — Graphify.** Re-evaluate installing Graphify (open-source knowledge-graph codebase index, `pip install graphifyy`) to cut agent token costs once the repo exceeds ~500 files: verify its Claude Code `PreToolUse` hook is fixed and compatible with the `.agents/` guardrail chain, add `graphify-out/` to ignore files, and trial it on structural queries. Skip if the repo is still small or churning heavily. *(Stakeholder request 2026-07-17; evaluated at Phase 4 start 2026-07-21 — repo at 216 tracked files with heavy churn ahead, stakeholder deferred to after Phase 6, before starting Phase 7.)*
 
 ## Per-task ledger
 
