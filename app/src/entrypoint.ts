@@ -39,12 +39,14 @@ const RUNTIME_ROLE = 'app_runtime';
 
 /**
  * TLS params differ by consumer: node-postgres understands
- * `sslmode=verify-full` and reads the CA from `sslrootcert`, while the
- * Prisma engine only accepts prefer/disable/require, spells verification
- * `sslaccept=strict`, and reads the CA from `sslcert` (it silently ignores
- * `sslrootcert` and falls back to the system trust store, which rejects the
- * RDS chain — the exact failure behind the Phase 3 deploy rollbacks).
- * Both verify against the baked RDS CA bundle.
+ * `sslmode=verify-full` and reads the CA bundle from `sslrootcert`. The
+ * Prisma schema engine only accepts prefer/disable/require and spells
+ * verification `sslaccept=strict`; it ignores `sslrootcert` entirely and
+ * its `sslcert` loads only the FIRST certificate of a multi-cert file, so
+ * neither param can carry the 100+-cert RDS global bundle. The engine's CA
+ * source is instead the OpenSSL trust store, overridable via SSL_CERT_FILE
+ * — which migrateDeploy points at the baked bundle (verified: wrong-CA and
+ * wrong-hostname handshakes are rejected under sslaccept=strict).
  */
 function buildUrl(user: string, password: string, ssl?: 'pg' | 'prisma'): string {
   const host = process.env.DB_HOST!;
@@ -56,7 +58,7 @@ function buildUrl(user: string, password: string, ssl?: 'pg' | 'prisma'): string
     ssl === 'pg'
       ? `?sslmode=verify-full&sslrootcert=${ca}`
       : ssl === 'prisma'
-        ? `?sslmode=require&sslcert=${ca}&sslaccept=strict`
+        ? `?sslmode=require&sslaccept=strict`
         : '';
   return `postgresql://${auth}@${host}:${port}/${name}${params}`;
 }
@@ -191,7 +193,14 @@ function migrateDeploy(databaseUrl: string): Promise<void> {
     const cli = join(process.cwd(), 'node_modules', 'prisma', 'build', 'index.js');
     const child = spawn(process.execPath, [cli, 'migrate', 'deploy'], {
       stdio: 'inherit',
-      env: { ...process.env, DATABASE_URL: databaseUrl },
+      // SSL_CERT_FILE makes OpenSSL (inside the schema engine) trust the
+      // full baked RDS bundle; see buildUrl for why the URL params can't.
+      // Guarded for local dev runs where the bundle is not on disk.
+      env: {
+        ...process.env,
+        DATABASE_URL: databaseUrl,
+        ...(existsSync(RDS_CA_PATH) ? { SSL_CERT_FILE: RDS_CA_PATH } : {}),
+      },
     });
     child.on('error', reject);
     child.on('exit', (code) =>
