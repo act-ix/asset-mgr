@@ -10,6 +10,9 @@ on:
     paths: ['app/**', '.github/workflows/app-ci.yml']
   pull_request:
     paths: ['app/**', '.github/workflows/app-ci.yml']
+  # Manual runs for commits outside the path filters (e.g. a repo-root
+  # .gitleaksignore fix) so the pipeline can re-green without an app change.
+  workflow_dispatch:
 
 concurrency:
   group: app-ci-${{ github.ref }}
