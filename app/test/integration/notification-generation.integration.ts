@@ -171,16 +171,28 @@ describe('notification generation (P6-01, D§10)', () => {
     const expired = await createAsset({ purchaseDate: '2024-07-01', warrantyEnd: '2026-07-01' });
     const future = await createAsset({ purchaseDate: '2026-06-01', warrantyEnd: '2027-06-01' });
 
-    const first = await job.runAsOf(TODAY);
-    expect(first.length).toBeGreaterThan(0);
+    // Assertions are scoped to this suite's assets (serial LIKE RUN%):
+    // other integration suites share the database and may generate rows
+    // of their own between these two runs.
+    const myAssets = new Set([atM6, missed, atM3, atM2, atM1, expired, future]);
+    const countMine = async (): Promise<number> => {
+      const res = await prisma.query(
+        `SELECT count(*)::int AS n FROM notifications n
+          JOIN assets a ON a.id = n.asset_id WHERE a.serial_number LIKE $1`,
+        [`${RUN}%`],
+      );
+      return (res.rows[0] as { n: number }).n;
+    };
+
+    const first = await job.runAsOfBlocking(TODAY);
+    expect(first.filter((r) => myAssets.has(r.asset_id)).length).toBeGreaterThan(0);
 
     // The AC sentence: run twice, row counts identical (FR-145 dedupe by
-    // constraint — the second run inserts nothing).
-    const countBefore = await prisma.query(`SELECT count(*)::int AS n FROM notifications`);
-    const second = await job.runAsOf(TODAY);
-    expect(second).toHaveLength(0);
-    const countAfter = await prisma.query(`SELECT count(*)::int AS n FROM notifications`);
-    expect((countAfter.rows[0] as { n: number }).n).toBe((countBefore.rows[0] as { n: number }).n);
+    // constraint — the second run inserts nothing for these fixtures).
+    const countBefore = await countMine();
+    const second = await job.runAsOfBlocking(TODAY);
+    expect(second.filter((r) => myAssets.has(r.asset_id))).toHaveLength(0);
+    expect(await countMine()).toBe(countBefore);
 
     // Warranty interval boundaries, asset by asset.
     expect(await labelsFor(atM6, 'WARRANTY_EXPIRATION')).toEqual(['M6']);
@@ -214,7 +226,7 @@ describe('notification generation (P6-01, D§10)', () => {
     const soon = await createAsset({ purchaseDate: '2023-08-22' }); // end 2026-08-22
     const past = await createAsset({ purchaseDate: '2023-06-22' }); // end 2026-06-22
 
-    await job.runAsOf(TODAY);
+    await job.runAsOfBlocking(TODAY);
 
     expect(await labelsFor(at, 'LIFECYCLE_COMPLETION')).toEqual([
       'AT_EXPIRATION',
@@ -246,7 +258,7 @@ describe('notification generation (P6-01, D§10)', () => {
       [asset],
     );
 
-    await job.runAsOf(TODAY);
+    await job.runAsOfBlocking(TODAY);
     expect(await rowsFor(asset)).toEqual([]);
   });
 
@@ -255,14 +267,14 @@ describe('notification generation (P6-01, D§10)', () => {
     // (end 2027-06-22, mark 2026-12-22 in the future); with L=24 the end
     // (2026-06-22) is already past — full catch-up.
     const asset = await createAsset({ purchaseDate: '2024-06-22' });
-    await job.runAsOf(TODAY);
+    await job.runAsOfBlocking(TODAY);
     expect(await labelsFor(asset, 'LIFECYCLE_COMPLETION')).toEqual([]);
 
     await prisma.query(
       `INSERT INTO app_settings (key, value, updated_at) VALUES ('lifecycle_months', '24', now())
        ON CONFLICT (key) DO UPDATE SET value = '24'`,
     );
-    await job.runAsOf(TODAY);
+    await job.runAsOfBlocking(TODAY);
     expect(await labelsFor(asset, 'LIFECYCLE_COMPLETION')).toEqual([
       'AT_EXPIRATION',
       'M1',
@@ -280,14 +292,14 @@ describe('notification generation (P6-01, D§10)', () => {
     );
     // Warranty ended long ago: with intervals [1,0] only those two rows.
     const asset = await createAsset({ purchaseDate: '2025-01-01', warrantyEnd: '2026-01-01' });
-    await job.runAsOf(TODAY);
+    await job.runAsOfBlocking(TODAY);
     expect(await labelsFor(asset, 'WARRANTY_EXPIRATION')).toEqual(['AT_EXPIRATION', 'M1']);
     await prisma.query(`DELETE FROM app_settings WHERE key = 'notification_intervals'`);
   });
 
   it('event dates are recorded and the dedupe constraint is DB-level (FR-145)', async () => {
     const asset = await createAsset({ purchaseDate: '2025-02-01', warrantyEnd: '2026-02-01' });
-    await job.runAsOf(TODAY);
+    await job.runAsOfBlocking(TODAY);
     const rows = await rowsFor(asset);
     const warranty = rows.filter((r) => r.event_type === 'WARRANTY_EXPIRATION');
     expect(warranty.every((r) => r.event_date === '2026-02-01')).toBe(true);

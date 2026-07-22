@@ -2,6 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import type { PoolClient } from 'pg';
 import { logger } from '../common/logging/logger';
+import { ConfigService } from '../config/config.service';
+import { digestSubject, digestText, type DigestItem } from '../email/digest';
+import { EmailService } from '../email/email.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 /** Advisory-lock key (AGENTS §5: scheduled jobs lock + idempotent re-run). */
@@ -60,15 +63,20 @@ export interface GeneratedNotification {
  */
 @Injectable()
 export class NotificationGenerationJob {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly email: EmailService,
+    private readonly config: ConfigService,
+  ) {}
 
   @Cron('0 2 * * *')
   async run(): Promise<void> {
     await this.runAsOf();
   }
 
-  /** `asOf` (YYYY-MM-DD) defaults to today; injectable for tests (AC-03). */
-  async runAsOf(asOf?: string): Promise<GeneratedNotification[]> {
+  /** `asOf` (YYYY-MM-DD) defaults to today; injectable for tests (AC-03).
+   *  Returns null when another instance holds the lock (skipped run). */
+  async runAsOf(asOf?: string): Promise<GeneratedNotification[] | null> {
     const client = await this.prisma.pool.connect();
     try {
       const lock = await client.query<{ ok: boolean }>('SELECT pg_try_advisory_lock($1) AS ok', [
@@ -76,10 +84,11 @@ export class NotificationGenerationJob {
       ]);
       if (!lock.rows[0].ok) {
         logger.info({ event: 'notification_job_skipped' }, 'another instance holds the lock');
-        return [];
+        return null;
       }
       try {
         const inserted = await this.generate(client, asOf);
+        await this.sendDigests(client);
         logger.info(
           { event: 'notification_job', inserted: inserted.length, asOf: asOf ?? 'today' },
           'notification generation complete',
@@ -96,6 +105,89 @@ export class NotificationGenerationJob {
     } finally {
       client.release();
     }
+  }
+
+  /** Test/ops helper: retry runAsOf when a concurrent holder skipped it. */
+  async runAsOfBlocking(asOf?: string): Promise<GeneratedNotification[]> {
+    for (;;) {
+      const result = await this.runAsOf(asOf);
+      if (result !== null) return result;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+
+  /**
+   * Digest phase (P6-02, FR-143, D§10 step 3): one email per opted-in
+   * active HR/App Admin listing every not-yet-emailed notification, then
+   * stamp `email_sent_at`. Selecting on `email_sent_at IS NULL` (rather
+   * than "rows inserted in this run") makes the phase self-healing: if a
+   * previous run crashed between insert and send, those rows ride the next
+   * digest instead of silently never being emailed. Stamping rules:
+   * zero recipients (everyone opted out) completes the phase vacuously —
+   * stamp, so a later opt-in doesn't unleash months of stale rows; if every
+   * send fails, leave unstamped so the next run retries; partial failure
+   * stamps (the alternative re-emails every successful recipient).
+   */
+  private async sendDigests(client: PoolClient): Promise<void> {
+    const unsent = await client.query<DigestItem & { id: string }>(
+      `SELECT n.id, 'AST-' || lpad(a.asset_tag_seq::text, 6, '0') AS "assetTag",
+              a.model, n.event_type AS "eventType",
+              n.interval_label AS "intervalLabel", n.event_date::text AS "eventDate"
+         FROM notifications n
+         JOIN assets a ON a.id = n.asset_id
+        WHERE n.email_sent_at IS NULL
+        ORDER BY n.event_date, "assetTag"`,
+    );
+    if ((unsent.rowCount ?? 0) === 0) return;
+
+    // FR-143: only HR/App Admin receive email; the preference toggle is
+    // effective only for those roles (View Only is filtered by role here).
+    const recipients = await client.query<{ email: string }>(
+      `SELECT email FROM users
+        WHERE role IN ('HR_ADMIN', 'APP_ADMIN') AND active
+          AND preferences ->> 'emailNotifications' = 'true'`,
+    );
+
+    let sent = 0;
+    let failed = 0;
+    if (this.email.enabled) {
+      const items = unsent.rows.map((row): DigestItem => ({
+        assetTag: row.assetTag,
+        model: row.model,
+        eventType: row.eventType,
+        intervalLabel: row.intervalLabel,
+        eventDate: row.eventDate,
+      }));
+      const subject = digestSubject(items);
+      const body = digestText(items, this.config.appOrigin);
+      for (const { email } of recipients.rows) {
+        try {
+          await this.email.send(email, subject, body);
+          sent += 1;
+        } catch (err) {
+          failed += 1;
+          // Address never logged (NFR-225 #6 spirit) — count only.
+          logger.error({ err, event: 'notification_digest_send_failed' }, 'digest send failed');
+        }
+      }
+    }
+    const allFailed = recipients.rows.length > 0 && sent === 0 && this.email.enabled;
+    if (!allFailed) {
+      await client.query(`UPDATE notifications SET email_sent_at = now() WHERE id = ANY($1)`, [
+        unsent.rows.map((r) => r.id),
+      ]);
+    }
+    logger.info(
+      {
+        event: 'notification_digest',
+        notifications: unsent.rowCount,
+        recipients: recipients.rowCount,
+        sent,
+        failed,
+        stamped: !allFailed,
+      },
+      'notification digest phase complete',
+    );
   }
 
   /** Set-based insert: one statement computes events × intervals and lets

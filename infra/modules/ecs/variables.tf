@@ -96,6 +96,11 @@ variable "attachments_kms_key_arn" {
   type = string
 }
 
+variable "notify_from_email" {
+  description = "SES sender for notification digests, passed to the app as NOTIFY_FROM_EMAIL (FR-143, D§10) — non-secret; the identity lives in the bootstrap root"
+  type        = string
+}
+
 variable "log_prefix" {
   description = "CloudWatch log-group prefix (D§18 names prod /ecs/asset-mgmt; other envs suffix it to avoid same-account collisions)"
   type        = string

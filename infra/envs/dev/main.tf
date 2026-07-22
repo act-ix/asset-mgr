@@ -125,6 +125,7 @@ module "ecs" {
 
   attachments_bucket_arn  = module.attachments.bucket_arn
   attachments_bucket_name = module.attachments.bucket_name
+  notify_from_email       = "no-reply@avroassets.com"
   attachments_kms_key_arn = module.attachments.kms_key_arn
 
   # D§18's canonical /ecs/asset-mgmt/* names belong to prod; dev is

@@ -5,6 +5,8 @@ import {
   NotificationGenerationJob,
   intervalsFromSetting,
 } from './notification-generation.job';
+import type { ConfigService } from '../config/config.service';
+import type { EmailService } from '../email/email.service';
 import type { PrismaService } from '../prisma/prisma.service';
 
 describe('intervalsFromSetting (FR-142/FR-180 #5)', () => {
@@ -31,6 +33,9 @@ describe('intervalsFromSetting (FR-142/FR-180 #5)', () => {
 });
 
 describe('NotificationGenerationJob locking (AGENTS §5)', () => {
+  const emailStub = { enabled: false, send: jest.fn() } as unknown as EmailService;
+  const configStub = { appOrigin: 'http://localhost:3000' } as unknown as ConfigService;
+
   function clientWith(lockOk: boolean): {
     query: jest.Mock;
     release: jest.Mock;
@@ -41,6 +46,7 @@ describe('NotificationGenerationJob locking (AGENTS §5)', () => {
         .mockResolvedValueOnce({ rows: [{ ok: lockOk }] }) // try_advisory_lock
         .mockResolvedValueOnce({ rows: [] }) // settings read
         .mockResolvedValueOnce({ rows: [] }) // insert
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 }) // unsent digest rows
         .mockResolvedValueOnce({}), // unlock
       release: jest.fn(),
     };
@@ -49,10 +55,10 @@ describe('NotificationGenerationJob locking (AGENTS §5)', () => {
   it('skips the run when another instance holds the lock', async () => {
     const client = clientWith(false);
     const prisma = { pool: { connect: () => Promise.resolve(client) } } as unknown as PrismaService;
-    const job = new NotificationGenerationJob(prisma);
+    const job = new NotificationGenerationJob(prisma, emailStub, configStub);
 
     const inserted = await job.runAsOf('2026-07-22');
-    expect(inserted).toEqual([]);
+    expect(inserted).toBeNull(); // skipped-run signal for runAsOfBlocking
     expect(client.query).toHaveBeenCalledTimes(1);
     expect(client.query.mock.calls[0]).toEqual([
       'SELECT pg_try_advisory_lock($1) AS ok',
@@ -64,7 +70,7 @@ describe('NotificationGenerationJob locking (AGENTS §5)', () => {
   it('always unlocks, even on the happy path', async () => {
     const client = clientWith(true);
     const prisma = { pool: { connect: () => Promise.resolve(client) } } as unknown as PrismaService;
-    const job = new NotificationGenerationJob(prisma);
+    const job = new NotificationGenerationJob(prisma, emailStub, configStub);
 
     await job.runAsOf('2026-07-22');
     const lastCall = client.query.mock.calls.at(-1) as [string, unknown[]];

@@ -356,6 +356,8 @@ resource "aws_ecs_task_definition" "app" {
         { name = "APP_ORIGIN", value = var.app_origin },
         # Attachments bucket for presigned uploads/downloads (FR-122, D§12).
         { name = "ATTACHMENTS_BUCKET", value = var.attachments_bucket_name },
+        # Digest sender identity (FR-143, D§10 step 3) — non-secret.
+        { name = "NOTIFY_FROM_EMAIL", value = var.notify_from_email },
       ]
 
       secrets = [

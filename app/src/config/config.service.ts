@@ -40,6 +40,10 @@ const envSchema = z.object({
   // AWS. The local default keeps presigning testable offline (signing is
   // pure crypto); local uploads to it simply won't resolve.
   ATTACHMENTS_BUCKET: z.string().min(1).default('asset-mgr-local-attachments'),
+  // Digest sender (FR-143, D§10 step 3) — non-secret; set by Terraform in
+  // AWS (no-reply@avroassets.com, stakeholder decision 2026-07-17). Unset
+  // locally: the email step logs and skips instead of calling SES.
+  NOTIFY_FROM_EMAIL: z.email().optional(),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;
@@ -122,5 +126,10 @@ export class ConfigService {
   /** AWS region (ECS-injected; local fallback for offline presigning). */
   get awsRegion(): string {
     return this.env.AWS_REGION ?? 'us-east-1';
+  }
+
+  /** Digest sender address (FR-143); null disables email sending (local). */
+  get notifyFromEmail(): string | null {
+    return this.env.NOTIFY_FROM_EMAIL ?? null;
   }
 }
