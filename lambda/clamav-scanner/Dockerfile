@@ -27,7 +27,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /function
 COPY --from=build /src/node_modules ./node_modules
-COPY --from=build /src/dist ./dist
+# Flattened: the RIC resolves "<module>.<method>" against LAMBDA_TASK_ROOT —
+# no directory components. Lambda defaults the task root to /var/task on
+# custom images, so point it at the code explicitly.
+COPY --from=build /src/dist/ ./
+ENV LAMBDA_TASK_ROOT=/function
 
 ENTRYPOINT ["/usr/local/bin/npx", "aws-lambda-ric"]
-CMD ["dist/handler.handler"]
+CMD ["handler.handler"]
