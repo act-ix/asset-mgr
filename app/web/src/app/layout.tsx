@@ -1,10 +1,82 @@
-import { Outlet } from 'react-router';
+import { useState } from 'react';
+import { NavLink, Outlet } from 'react-router';
+import { useSessionUser } from '@/features/auth/session-provider';
+import { apiPost } from '@/lib/api';
+import { cn } from '@/lib/utils';
 
-/** Application shell: sidebar/header land with the Phase 4 UI tasks (D§11.2). */
+const navLinkClass = ({ isActive }: { isActive: boolean }): string =>
+  cn(
+    'block rounded-md px-3 py-2 text-sm font-medium',
+    isActive
+      ? 'bg-surface-raised text-text'
+      : 'text-text-muted hover:bg-surface-raised hover:text-text',
+  );
+
+/**
+ * Application shell (D§11.2): left sidebar navigation with the bottom-left
+ * user menu; header with the page outlet. Links for phases not yet built
+ * (Reports P7, Notifications P6, Settings P8) appear as they land — the
+ * server enforces roles regardless of what the client renders (FR-166).
+ */
 export function AppLayout() {
+  const user = useSessionUser();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const signOut = (): void => {
+    apiPost<void>('/api/v1/auth/logout', {})
+      .catch(() => undefined) // a dead session is signed out already
+      .finally(() => window.location.assign('/login'));
+  };
+
   return (
-    <div className="min-h-screen bg-white text-slate-900">
-      <main className="mx-auto max-w-7xl p-6">
+    <div className="flex min-h-screen bg-background text-text">
+      <aside className="flex w-56 flex-col border-r border-border-token bg-surface">
+        <div className="px-4 py-5 text-lg font-semibold">Asset Manager</div>
+        <nav aria-label="Primary" className="flex-1 space-y-1 px-2">
+          <NavLink to="/" end className={navLinkClass}>
+            Dashboard
+          </NavLink>
+          <NavLink to="/assets" className={navLinkClass}>
+            Assets
+          </NavLink>
+        </nav>
+        <div className="relative border-t border-border-token p-3">
+          <button
+            type="button"
+            onClick={() => setMenuOpen((open) => !open)}
+            aria-expanded={menuOpen}
+            aria-haspopup="menu"
+            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-surface-raised"
+          >
+            <span
+              aria-hidden="true"
+              className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-xs font-semibold text-white dark:text-slate-900"
+            >
+              {user?.displayName?.slice(0, 1).toUpperCase() ?? '?'}
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate font-medium">{user?.displayName}</span>
+              <span className="block truncate text-xs text-text-muted">{user?.email}</span>
+            </span>
+          </button>
+          {menuOpen && (
+            <div
+              role="menu"
+              className="absolute bottom-full left-3 right-3 mb-1 rounded-md border border-border-token bg-surface py-1 shadow-lg"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={signOut}
+                className="block w-full px-3 py-2 text-left text-sm text-text-muted hover:bg-surface-raised hover:text-text"
+              >
+                Sign out
+              </button>
+            </div>
+          )}
+        </div>
+      </aside>
+      <main className="min-w-0 flex-1 p-6">
         <Outlet />
       </main>
     </div>

@@ -30,7 +30,7 @@ test('warn at 55 min idle; "Stay signed in" calls /me and dismisses the modal', 
   const api = await mockApi(page);
 
   await page.goto('/');
-  await expect(page.getByText('Asset Manager')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Asset Manager' })).toBeVisible();
   const callsAfterLoad = api.meCalls();
   expect(callsAfterLoad).toBeGreaterThan(0);
 
@@ -58,7 +58,7 @@ test('ignoring the warning until 60 min redirects to the login page', async ({ p
   await mockApi(page);
 
   await page.goto('/');
-  await expect(page.getByText('Asset Manager')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Asset Manager' })).toBeVisible();
 
   await page.clock.fastForward('56:00');
   await expect(page.getByRole('dialog')).toBeVisible();

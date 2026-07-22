@@ -28,3 +28,13 @@ const CATALOG: Record<string, string> = {
 export function messageForProblemType(type: string): string {
   return CATALOG[type] ?? CATALOG['internal/unexpected'];
 }
+
+/** Catalog message for a problem, with traceId appended for unknown types
+ *  (D§11.6: generic message plus traceId fallback). */
+export function messageForProblem(problem: { type: string; traceId?: string }): string {
+  const message = messageForProblemType(problem.type);
+  if (!(problem.type in CATALOG) && problem.traceId) {
+    return `${message} (trace ${problem.traceId})`;
+  }
+  return message;
+}

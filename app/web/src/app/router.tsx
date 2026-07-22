@@ -1,6 +1,7 @@
 import { createBrowserRouter, RouterProvider } from 'react-router';
 import { AppLayout } from './layout';
 import { RouteErrorBoundary } from './route-error-boundary';
+import { AssetListPage } from '@/features/assets/asset-list-page';
 import { DashboardPage } from '@/features/dashboard/dashboard-page';
 import { LoginPage } from '@/features/auth/login-page';
 import { SessionProvider } from '@/features/auth/session-provider';
@@ -23,7 +24,10 @@ const router = createBrowserRouter([
       </SessionProvider>
     ),
     errorElement: <RouteErrorBoundary />,
-    children: [{ index: true, element: <DashboardPage />, errorElement: <RouteErrorBoundary /> }],
+    children: [
+      { index: true, element: <DashboardPage />, errorElement: <RouteErrorBoundary /> },
+      { path: 'assets', element: <AssetListPage />, errorElement: <RouteErrorBoundary /> },
+    ],
   },
 ]);
 

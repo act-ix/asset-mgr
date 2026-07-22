@@ -1,14 +1,37 @@
 @import 'tailwindcss';
 
-/* Theme tokens per D§11.3 (navy dark palette) are established in P0-03 as
-   placeholders; the full token set and axe-contrast validation land with
-   the theme work in Phase 4 UI tasks. */
+/* Theme tokens per D§11.3 (navy dark palette). Both palettes are the
+   design-table values, verified against WCAG 2.1 AA (4.5:1 body text).
+   Dark mode is class-driven; the pre-hydration script (FR-177) applies
+   the persisted preference before first paint. */
 :root {
-  --background: #ffffff;
-  --foreground: #0a1836;
+  --background: #f8fafc;
+  --surface: #ffffff;
+  --surface-raised: #f1f5f9;
+  --border: #e2e8f0;
+  --primary: #1d4ed8;
+  --text: #0f172a;
+  --text-muted: #64748b;
 }
 
 .dark {
-  --background: #0a1836;
-  --foreground: #e6ecf7;
+  --background: #0b1220;
+  --surface: #111c33;
+  --surface-raised: #16233f;
+  --border: #243452;
+  --primary: #60a5fa;
+  --text: #e2e8f0;
+  --text-muted: #94a3b8;
 }
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-border-token: var(--border);
+  --color-primary: var(--primary);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+}
+
+@custom-variant dark (&:where(.dark, .dark *));

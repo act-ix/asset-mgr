@@ -224,6 +224,9 @@ export const assetListItemSchema = z
     price: z.string().nullable(),
     warrantyType: z.enum(WARRANTY_TYPES).nullable(),
     warrantyEndDate: isoDate.nullable(),
+    /** Purchase date + global lifecycle months (DEC-07) — drives the
+     *  D§11.5 lifecycle badge on the list without a per-row detail call. */
+    lifecycleEndDate: isoDate.nullable(),
     createdAt: z.string(),
     updatedAt: z.string(),
   })

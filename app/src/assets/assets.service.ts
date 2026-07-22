@@ -244,6 +244,8 @@ export class AssetsService {
               a.created_at, a.updated_at,
               p.purchase_date::text AS purchase_date, p.price::text AS price,
               w.warranty_type, w.end_date::text AS warranty_end,
+              ${lifecycleEndSql({ purchaseDate: 'p.purchase_date', lifecycleMonths: GLOBAL_LIFE_SQL })}::text
+                AS lifecycle_end,
               COUNT(*) OVER() AS total_items
        FROM assets a
        JOIN manufacturers m ON m.id = a.manufacturer_id
@@ -282,6 +284,7 @@ export class AssetsService {
           ? never
           : NonNullable<AssetDetail['warranty']>['warrantyType'] | null,
         warrantyEndDate: row.warranty_end,
+        lifecycleEndDate: row.lifecycle_end,
         createdAt: row.created_at.toISOString(),
         updatedAt: row.updated_at.toISOString(),
       })),
