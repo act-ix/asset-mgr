@@ -1,0 +1,61 @@
+/**
+ * The authoritative depreciation expression (P4-05, FR-111, D§5.3) —
+ * straight-line: `price − (price − R) × min(months_elapsed, L) / L`,
+ * which equals R once months_elapsed ≥ L.
+ *
+ * Implemented once as a SQL fragment used by every consumer (asset detail,
+ * dashboard, reports, the FR-155 freeze); the TypeScript mirror in
+ * `depreciation.ts` exists solely for unit-test parity (AC-02/12/13). The
+ * SQL version is authoritative — if they ever disagree, SQL wins and the
+ * mirror is the bug.
+ *
+ * `L` and `R` are the asset's *effective* schedule parameters: resolved by
+ * the D§5.5 precedence join once P4-09 lands; until then callers bind the
+ * FR-180 #5 global settings (`lifecycle_months`, `residual_value` from
+ * app_settings — never hard-coded, DEC-01/02).
+ */
+
+export interface DepreciationSqlRefs {
+  /** NUMERIC(12,2) purchase price, e.g. `p.price`. */
+  price: string;
+  /** Effective residual in USD (NUMERIC), e.g. `eff.residual_usd`. */
+  residualUsd: string;
+  /** Effective useful life in months (INT), e.g. `eff.life_months`. */
+  lifeMonths: string;
+  /** Injectable compute date (D§5.3): `CURRENT_DATE` for live views, a
+   *  horizon date for FR-135 #4 projections, the event date for the
+   *  FR-155 freeze. E.g. a `$n::date` placeholder. */
+  computeDate: string;
+  /** DATE purchase date, e.g. `p.purchase_date`. */
+  purchaseDate: string;
+}
+
+/** Complete months elapsed, exactly as D§5.3 writes it (Postgres `age()`
+ *  calendar semantics: the day-of-month borrow drops a partial month). */
+export const monthsElapsedSql = (
+  refs: Pick<DepreciationSqlRefs, 'computeDate' | 'purchaseDate'>,
+): string =>
+  `(EXTRACT(YEAR FROM age(${refs.computeDate}, ${refs.purchaseDate})) * 12
+    + EXTRACT(MONTH FROM age(${refs.computeDate}, ${refs.purchaseDate})))`;
+
+/** The D§5.3 expression, verbatim apart from identifier binding. Yields a
+ *  NUMERIC; consumers round to 2 dp at the presentation/freeze edge. */
+export const depreciationSql = (refs: DepreciationSqlRefs): string =>
+  `${refs.price} - (${refs.price} - ${refs.residualUsd}) * LEAST(${refs.lifeMonths},
+    ${monthsElapsedSql(refs)}) / ${refs.lifeMonths}`;
+
+/** Percent residuals convert against the asset's own price (D§5.5). */
+export const residualUsdSql = (refs: {
+  price: string;
+  residualType: string;
+  residualValue: string;
+}): string =>
+  `CASE ${refs.residualType}
+     WHEN 'PERCENT' THEN ${refs.price} * ${refs.residualValue} / 100
+     ELSE ${refs.residualValue}
+   END`;
+
+/** Lifecycle end date is schedule-independent (DEC-07): always the global
+ *  `lifecycle_months` setting — never a schedule's useful life. */
+export const lifecycleEndSql = (refs: { purchaseDate: string; lifecycleMonths: string }): string =>
+  `(${refs.purchaseDate} + make_interval(months => ${refs.lifecycleMonths}))::date`;
