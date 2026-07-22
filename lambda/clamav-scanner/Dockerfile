@@ -25,13 +25,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     # mechanism; freshclam never runs at invoke time (read-only filesystem).
     && freshclam --foreground --stdout
 
-WORKDIR /function
+# The Lambda platform force-sets LAMBDA_TASK_ROOT=/var/task on container
+# images (an image ENV does not survive), and the RIC resolves the
+# "<module>.<method>" handler spec against it — so the code must live
+# exactly there, flattened (no directory components in the spec).
+WORKDIR /var/task
 COPY --from=build /src/node_modules ./node_modules
-# Flattened: the RIC resolves "<module>.<method>" against LAMBDA_TASK_ROOT —
-# no directory components. Lambda defaults the task root to /var/task on
-# custom images, so point it at the code explicitly.
 COPY --from=build /src/dist/ ./
-ENV LAMBDA_TASK_ROOT=/function
 
 ENTRYPOINT ["/usr/local/bin/npx", "aws-lambda-ric"]
 CMD ["handler.handler"]
