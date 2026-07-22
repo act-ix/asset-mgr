@@ -311,7 +311,7 @@ Phase 3 reconciles almost exactly ($24 actual vs ~$23 estimated). The combined P
 
 | Task | Description | Est. days | Human-equiv cost | Agent wall-clock | Model(s) | Input tokens | Output tokens | Token cost | AWS cost delta | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| P7-01 | Dashboard aggregate API | 2 | $3,200 | | | | | | | Planned | |
+| P7-01 | Dashboard aggregate API | 2 | $3,200 | ~0.4 h | Fable 5 | ~0.35M | ~12k | ~$1.40 | $0 | Done | 2026-07-22. `GET /dashboard/summary` (FR-130: totals, per-category count/original/current values, status breakdown incl. DECOMMISSIONED, FR-171 inactive-assignee flags) + `GET /dashboard/charts` (FR-131: monthly value-over-time original vs. depreciated, category donut, months-elapsed age histogram, next-6-months warranty/lifecycle expiration timeline). All valuation in SQL via the shared D§5.3/§5.5 fragments (P4-05/P4-09) — per-asset `SUM(ROUND(…,2))` so dashboard totals equal the asset-list figures; decommissioned excluded from every value aggregate (task AC); lifecycle timeline uses the global setting, never schedule L (DEC-07). OpenAPI + contract paths added. 9 integration tests, delta-based against a pinned schedule (L=24, R=$100) with hand-computed expectations (700.00 / residual-floor 100.00 / 191.67; month-12 point 1800.00/1466.67). Integration 127/127, contract 5/5, verify green |
 | P7-02 | Dashboard UI | 2.5 | $4,000 | | | | | | | Planned | |
 | P7-03 | Report queries + CSV export | 4.5 | $7,200 | | | | | | | Planned | |
 | P7-04 | Report UI | 2.5 | $4,000 | | | | | | | Planned | |

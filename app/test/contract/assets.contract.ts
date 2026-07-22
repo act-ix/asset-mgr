@@ -145,6 +145,8 @@ describe('assets API ↔ OpenAPI contract (P4-04, D§6)', () => {
         '/api/v1/assets/{assetId}/attachments',
         '/api/v1/attachments/{id}/download-url',
         '/api/v1/attachments/{id}',
+        '/api/v1/dashboard/summary',
+        '/api/v1/dashboard/charts',
         '/api/v1/notifications',
         '/api/v1/notifications/{id}/acknowledge',
         '/api/v1/notifications/{id}/clear',

@@ -11,6 +11,7 @@ import {
   createAttachmentResultSchema,
   createAttachmentSchema,
 } from '../attachments/attachment-dtos';
+import { dashboardChartsSchema, dashboardSummarySchema } from '../dashboard/dashboard-dtos';
 import {
   clearAcknowledgedResponseSchema,
   notificationListResponseSchema,
@@ -292,6 +293,30 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           'x-roles': ['HR_ADMIN', 'APP_ADMIN'],
         },
       },
+      '/api/v1/dashboard/summary': {
+        get: {
+          operationId: 'dashboardSummary',
+          summary:
+            'Counts, original + depreciated totals, per-category values, status breakdown, inactive-assignee flags (FR-130, FR-171)',
+          responses: {
+            '200': { description: 'Dashboard summary aggregates', ...json('DashboardSummary') },
+            '401': problemResponse('Not signed in'),
+          },
+          'x-roles': ['VIEW_ONLY', 'HR_ADMIN', 'APP_ADMIN'],
+        },
+      },
+      '/api/v1/dashboard/charts': {
+        get: {
+          operationId: 'dashboardCharts',
+          summary:
+            'Value-over-time series, category donut, age histogram, 6-month expiration timeline (FR-131)',
+          responses: {
+            '200': { description: 'Dashboard chart series', ...json('DashboardCharts') },
+            '401': problemResponse('Not signed in'),
+          },
+          'x-roles': ['VIEW_ONLY', 'HR_ADMIN', 'APP_ADMIN'],
+        },
+      },
       '/api/v1/notifications': {
         get: {
           operationId: 'listNotifications',
@@ -511,6 +536,8 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           },
           required: ['items'],
         },
+        DashboardSummary: toOutputSchema(dashboardSummarySchema),
+        DashboardCharts: toOutputSchema(dashboardChartsSchema),
         Notification: toOutputSchema(notificationSchema),
         NotificationList: toOutputSchema(notificationListResponseSchema),
         ClearAcknowledgedResult: toOutputSchema(clearAcknowledgedResponseSchema),

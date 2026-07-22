@@ -123,8 +123,8 @@ This document provides the **inverse view** the other baselines do not: for ever
 
 | Req | Method | AC | Owning suite / task | Test / evidence reference | Status |
 |---|---|---|---|---|---|
-| FR-130 | E2E | — | P7-02 · P9-03 (View Only read-only panel) | P6-04 (2026-07-22): notification slice — header bell with OPEN count + landing-page panel (`app/e2e/notifications.e2e.ts`): acknowledge and bulk clear via UI, bell count updates without reload, View Only panel is read-only, App Admin cleared-audit tab. Dashboard cards/charts land P7-02 | Partial |
-| FR-131 | Integration | — | P7-01 (series vs. fixtures) | — | Planned |
+| FR-130 | E2E | — | P7-02 · P9-03 (View Only read-only panel) | P6-04 (2026-07-22): notification slice — header bell with OPEN count + landing-page panel (`app/e2e/notifications.e2e.ts`): acknowledge and bulk clear via UI, bell count updates without reload, View Only panel is read-only, App Admin cleared-audit tab. P7-01 (2026-07-22): summary aggregate API (totals, per-category, status breakdown, inactive-assignee flags) integration-tested against hand-computed values (`app/test/integration/dashboard.integration.ts`). Dashboard cards/charts UI lands P7-02 | Partial |
+| FR-131 | Integration | — | P7-01 (series vs. fixtures) | P7-01 (2026-07-22): `app/test/integration/dashboard.integration.ts` — all four chart series (value-over-time, category donut, age histogram, 6-month expiration timeline) asserted against hand-computed values on a pinned schedule (L=24, R=$100); decommissioned exclusion; residual floor; lifecycle timeline uses global setting not schedule L (DEC-07) | Pass |
 | FR-132 (S) | E2E | — | P7-02 (tile → filtered list) | — | Planned |
 | FR-135 | Integration + API | AC-14 | P7-03 (8 reports vs. fixtures; filter whitelist; horizon projections per parameter source) | — | Planned |
 | FR-136 (S) | Demonstration | — | P10-05 walkthrough | — | Planned |
@@ -162,7 +162,7 @@ This document provides the **inverse view** the other baselines do not: for ever
 | FR-165 | API | AC-01 | P9-02 (negative matrix per role/endpoint group) | — | Planned |
 | FR-166 | API + Inspection | AC-01 | P9-02 (direct calls); P3-07 (undecorated route fails startup) | Interim (P3-07, 2026-07-19): `app/src/auth/route-authz.assertion.spec.ts` (undecorated route fails app startup — AC), `app/src/auth/roles.guard.spec.ts` (deny-by-default at runtime, three-role matrix across view/mutate/settings route groups). Full per-endpoint negative matrix lands P9-02 | Partial |
 | FR-170 | Integration + Inspection | — | P8-03 (fixture sync); P10-01 (scope config) | — | Planned |
-| FR-171 | Integration | — | P8-03 (suspended → inactive, assets flagged) | — | Planned |
+| FR-171 | Integration | — | P8-03 (suspended → inactive, assets flagged) | P7-01 (2026-07-22): dashboard surface — assets assigned to inactive employees are flagged in `/dashboard/summary` (`app/test/integration/dashboard.integration.ts`). Sync-side transition (suspended → inactive) lands P8-03 | Partial |
 | FR-172 | API | — | P8-03 (typeahead excludes inactive) | — | Planned |
 | FR-175 | E2E | — | P8-06 · P9-03 (menu per role, 403) | — | Planned |
 | FR-176 | E2E | AC-06 | P8-06 · P9-03 | — | Planned |

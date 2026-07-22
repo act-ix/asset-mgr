@@ -6,6 +6,7 @@ import { AssetsModule } from './assets/assets.module';
 import { AttachmentsModule } from './attachments/attachments.module';
 import { ClientErrorsModule } from './client-errors/client-errors.module';
 import { ConfigModule } from './config/config.module';
+import { DashboardModule } from './dashboard/dashboard.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { JobsModule } from './jobs/jobs.module';
@@ -37,6 +38,7 @@ import { SchedulesModule } from './schedules/schedules.module';
     AssetsModule,
     AttachmentsModule,
     NotificationsModule,
+    DashboardModule,
     ClientErrorsModule,
     ManufacturersModule,
     SchedulesModule,

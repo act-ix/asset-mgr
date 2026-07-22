@@ -729,6 +729,72 @@
         ]
       }
     },
+    "/api/v1/dashboard/summary": {
+      "get": {
+        "operationId": "dashboardSummary",
+        "summary": "Counts, original + depreciated totals, per-category values, status breakdown, inactive-assignee flags (FR-130, FR-171)",
+        "responses": {
+          "200": {
+            "description": "Dashboard summary aggregates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-roles": [
+          "VIEW_ONLY",
+          "HR_ADMIN",
+          "APP_ADMIN"
+        ]
+      }
+    },
+    "/api/v1/dashboard/charts": {
+      "get": {
+        "operationId": "dashboardCharts",
+        "summary": "Value-over-time series, category donut, age histogram, 6-month expiration timeline (FR-131)",
+        "responses": {
+          "200": {
+            "description": "Dashboard chart series",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardCharts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-roles": [
+          "VIEW_ONLY",
+          "HR_ADMIN",
+          "APP_ADMIN"
+        ]
+      }
+    },
     "/api/v1/notifications": {
       "get": {
         "operationId": "listNotifications",
@@ -3162,6 +3228,279 @@
         "required": [
           "items"
         ]
+      },
+      "DashboardSummary": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "totals": {
+            "type": "object",
+            "properties": {
+              "assetCount": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "originalValue": {
+                "type": "string",
+                "pattern": "^-?\\d+\\.\\d{2}$"
+              },
+              "currentValue": {
+                "type": "string",
+                "pattern": "^-?\\d+\\.\\d{2}$"
+              }
+            },
+            "required": [
+              "assetCount",
+              "originalValue",
+              "currentValue"
+            ],
+            "additionalProperties": false
+          },
+          "byCategory": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "SMARTPHONE",
+                    "TABLET",
+                    "LAPTOP",
+                    "DESKTOP"
+                  ]
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "originalValue": {
+                  "type": "string",
+                  "pattern": "^-?\\d+\\.\\d{2}$"
+                },
+                "currentValue": {
+                  "type": "string",
+                  "pattern": "^-?\\d+\\.\\d{2}$"
+                }
+              },
+              "required": [
+                "category",
+                "count",
+                "originalValue",
+                "currentValue"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "byStatus": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "IN_STOCK",
+                    "ASSIGNED",
+                    "IN_REPAIR",
+                    "LOST_STOLEN",
+                    "DECOMMISSIONED"
+                  ]
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "status",
+                "count"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "inactiveAssignees": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "assets": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "assetTag": {
+                      "type": "string"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "assigneeName": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "assetTag",
+                    "model",
+                    "assigneeName"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "count",
+              "assets"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "totals",
+          "byCategory",
+          "byStatus",
+          "inactiveAssignees"
+        ],
+        "additionalProperties": false
+      },
+      "DashboardCharts": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "valueOverTime": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "month": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}$"
+                },
+                "originalValue": {
+                  "type": "string",
+                  "pattern": "^-?\\d+\\.\\d{2}$"
+                },
+                "currentValue": {
+                  "type": "string",
+                  "pattern": "^-?\\d+\\.\\d{2}$"
+                }
+              },
+              "required": [
+                "month",
+                "originalValue",
+                "currentValue"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "byCategory": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "SMARTPHONE",
+                    "TABLET",
+                    "LAPTOP",
+                    "DESKTOP"
+                  ]
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "currentValue": {
+                  "type": "string",
+                  "pattern": "^-?\\d+\\.\\d{2}$"
+                }
+              },
+              "required": [
+                "category",
+                "count",
+                "currentValue"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "ageHistogram": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "bucket": {
+                  "type": "string",
+                  "enum": [
+                    "0-6",
+                    "6-12",
+                    "12-24",
+                    "24-36",
+                    "36+"
+                  ]
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "bucket",
+                "count"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "expirations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "month": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}$"
+                },
+                "warrantyExpirations": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "lifecycleCompletions": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "month",
+                "warrantyExpirations",
+                "lifecycleCompletions"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "valueOverTime",
+          "byCategory",
+          "ageHistogram",
+          "expirations"
+        ],
+        "additionalProperties": false
       },
       "Notification": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
