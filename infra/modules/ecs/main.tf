@@ -407,6 +407,12 @@ resource "aws_ecs_service" "app" {
 
   enable_execute_command = true
 
+  # Fargate task compute is billed against the *task's* tags, not the
+  # service's — without propagation the project's largest single line item
+  # (~$0.60/day) is invisible to the `Project = asset-mgr` cost filter.
+  # (Phase 4 Cost Report finding; stakeholder-approved CR 2026-07-21.)
+  propagate_tags = "SERVICE"
+
   network_configuration {
     subnets          = var.app_subnet_ids
     security_groups  = [var.app_sg_id]

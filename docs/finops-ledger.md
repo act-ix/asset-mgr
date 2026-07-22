@@ -151,7 +151,7 @@ Variance: agent delivery cost (tokens + AWS) vs. human-labor baseline, with note
 **AWS run-rate reconciliation (first with real tagged actuals):** `Project = asset-mgr` tagged costs report **~$1.45/day** (07-19, 07-20), but the account total is **~$2.42/day ≈ $73/mo**, and effectively all account spend is this project. The ~$0.97/day gap is untagged usage: **Fargate task compute (~$0.60/day) does not inherit the service's tags** (ECS `propagate_tags` not set — candidate one-line fix in the ECS module, needs a change request since it's outside any open task), VPC charges ~$0.36/day (public IPv4 + flow logs), Route 53 and Cost Explorer API pennies. True run-rate ≈ **$73/mo**, within ~10% of the ~$67/mo Phase-1 estimate (delta ≈ public-IPv4 charges introduced by AWS pricing, CE API calls). Pre-07-19 cost backfill never materialized amounts (tag activation applies going forward only) — historical spend stays estimated.
 
 **Open stakeholder items exiting Phase 4:**
-1. **ECS task-tag propagation** — approve a small change request to set `propagate_tags = "SERVICE"` on the ECS service (infra/modules/ecs) so Fargate compute lands under the project tag; until then, treat account total as project cost.
+1. **ECS task-tag propagation** — ~~approve a small change request to set `propagate_tags = "SERVICE"` on the ECS service (infra/modules/ecs) so Fargate compute lands under the project tag~~ **approved and applied 2026-07-21** (stakeholder sign-off same evening); tagged actuals should converge on the account total from 07-22 onward.
 2. **Token reconciliation** — dashboard actuals for the 2026-07-21 window (Phase 4 + follow-up fixes).
 3. **Graphify re-evaluation** stays scheduled for after Phase 6 (stakeholder decision 2026-07-21, recorded below).
 
