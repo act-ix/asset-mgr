@@ -20,6 +20,7 @@ export const PROBLEM_TYPES = {
   SCHEDULE_ARCHIVED: 'schedule/archived',
   ASSET_INVALID_TRANSITION: 'asset/invalid-transition',
   ATTACHMENT_TYPE_NOT_ALLOWED: 'attachment/type-not-allowed',
+  ATTACHMENT_LIMIT_EXCEEDED: 'attachment/limit-exceeded',
   DECOMMISSION_READ_ONLY: 'decommission/read-only',
   INTERNAL: 'internal/unexpected',
 } as const;

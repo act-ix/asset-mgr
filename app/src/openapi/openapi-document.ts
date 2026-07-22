@@ -7,6 +7,11 @@ import {
   updateAssetSchema,
 } from '../assets/asset-dtos';
 import {
+  attachmentSchema,
+  createAttachmentResultSchema,
+  createAttachmentSchema,
+} from '../attachments/attachment-dtos';
+import {
   assignCategorySchema,
   bulkScheduleSchema,
   createScheduleSchema,
@@ -79,6 +84,13 @@ function queryParams(schema: ZodType): Record<string, unknown>[] {
 
 const uuidParam = {
   name: 'id',
+  in: 'path',
+  required: true,
+  schema: { type: 'string', format: 'uuid' },
+} as const;
+
+const assetIdParam = {
+  name: 'assetId',
   in: 'path',
   required: true,
   schema: { type: 'string', format: 'uuid' },
@@ -191,6 +203,41 @@ export function buildOpenApiDocument(): Record<string, unknown> {
             '401': problemResponse('Not signed in'),
             '403': problemResponse('Role not permitted (View Only)'),
             '409': problemResponse('Archived schedule (schedule/archived)'),
+          },
+          'x-roles': ['HR_ADMIN', 'APP_ADMIN'],
+        },
+      },
+      '/api/v1/assets/{assetId}/attachments': {
+        get: {
+          operationId: 'listAttachments',
+          summary: 'Attachment metadata for an asset (FR-120; content stays in S3)',
+          parameters: [assetIdParam],
+          responses: {
+            '200': { description: 'Attachment list', ...json('AttachmentList') },
+            '401': problemResponse('Not signed in'),
+          },
+          'x-roles': ['VIEW_ONLY', 'HR_ADMIN', 'APP_ADMIN'],
+        },
+        post: {
+          operationId: 'createAttachment',
+          summary:
+            'Register an upload and get a 5-minute presigned S3 PUT (FR-120–122, D§12); type/size/count validated before presigning',
+          parameters: [assetIdParam],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/CreateAttachment' } },
+            },
+          },
+          responses: {
+            '201': { description: 'PENDING attachment + upload URL', ...json('AttachmentCreated') },
+            '400': problemResponse(
+              'Disallowed type (attachment/type-not-allowed) or size over 25 MB (FR-121)',
+            ),
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('Role not permitted (View Only, FR-120)'),
+            '404': problemResponse('Unknown asset'),
+            '409': problemResponse('21st attachment (attachment/limit-exceeded, FR-121)'),
           },
           'x-roles': ['HR_ADMIN', 'APP_ADMIN'],
         },
@@ -330,6 +377,16 @@ export function buildOpenApiDocument(): Record<string, unknown> {
         AssignCategory: toSchema(assignCategorySchema),
         BulkSchedule: toSchema(bulkScheduleSchema),
         Schedule: toOutputSchema(scheduleResponseSchema),
+        CreateAttachment: toSchema(createAttachmentSchema),
+        Attachment: toOutputSchema(attachmentSchema),
+        AttachmentCreated: toOutputSchema(createAttachmentResultSchema),
+        AttachmentList: {
+          type: 'object',
+          properties: {
+            items: { type: 'array', items: { $ref: '#/components/schemas/Attachment' } },
+          },
+          required: ['items'],
+        },
         ScheduleList: {
           type: 'object',
           properties: {

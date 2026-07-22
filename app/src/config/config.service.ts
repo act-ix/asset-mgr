@@ -36,6 +36,10 @@ const envSchema = z.object({
   // Present only in AWS (set by Terraform on the task definition).
   SECRETS_PREFIX: z.string().min(1).optional(),
   AWS_REGION: z.string().min(1).optional(),
+  // Attachments bucket name (FR-122, D§12) — non-secret; set by Terraform in
+  // AWS. The local default keeps presigning testable offline (signing is
+  // pure crypto); local uploads to it simply won't resolve.
+  ATTACHMENTS_BUCKET: z.string().min(1).default('asset-mgr-local-attachments'),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;
@@ -108,5 +112,15 @@ export class ConfigService {
   /** True when running in an AWS environment (ECS-injected config present). */
   get isAws(): boolean {
     return this.env.SECRETS_PREFIX !== undefined;
+  }
+
+  /** S3 bucket for attachment objects (FR-122, D§12). */
+  get attachmentsBucket(): string {
+    return this.env.ATTACHMENTS_BUCKET;
+  }
+
+  /** AWS region (ECS-injected; local fallback for offline presigning). */
+  get awsRegion(): string {
+    return this.env.AWS_REGION ?? 'us-east-1';
   }
 }

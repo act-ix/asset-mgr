@@ -354,6 +354,8 @@ resource "aws_ecs_task_definition" "app" {
         { name = "SECRETS_PREFIX", value = var.secrets_prefix },
         # Canonical origin for OIDC redirect URIs and CSRF Origin checks (D§7.1/7.4).
         { name = "APP_ORIGIN", value = var.app_origin },
+        # Attachments bucket for presigned uploads/downloads (FR-122, D§12).
+        { name = "ATTACHMENTS_BUCKET", value = var.attachments_bucket_name },
       ]
 
       secrets = [

@@ -248,7 +248,7 @@ Phase 3 reconciles almost exactly ($24 actual vs ~$23 estimated). The combined P
 
 | Task | Description | Est. days | Human-equiv cost | Agent wall-clock | Model(s) | Input tokens | Output tokens | Token cost | AWS cost delta | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| P5-01 | Attachment schema + presigned upload API | 1.5 | $2,400 | | | | | | | Planned | |
+| P5-01 | Attachment schema + presigned upload API | 1.5 | $2,400 | ~0.5 h | Fable 5 | ~0.8M | ~20k | ~$2.70 | $0 | Done | 2026-07-21. Migration: `attachments` per D§5.1 (size CHECK ≤ 25 MB, scan/context CHECKs, cascade FK, `deleted_at` for D§12 soft delete). API: `POST /assets/{id}/attachments` (HR/App Admin, FR-120) validates type/size/count *before* presigning (FR-121 — disallowed type 400, 26 MB 400, 21st file 409; count race-proofed via parent-row lock), reserves PENDING row + audit in one tx, returns 5-min presigned PUT for UUID key with content-type/length as signed headers (FR-122); GET list for all roles. New S3Service (presign is offline crypto — testable without AWS); `ATTACHMENTS_BUCKET` env wired through ECS task def (dev+prod validate). OpenAPI +1 path; 10 integration + 4 unit tests |
 | P5-02 | ClamAV Lambda | 2.5 | $4,000 | | | | | | | Planned | |
 | P5-03 | Scan-status sweep job | 1 | $1,600 | | | | | | | Planned | |
 | P5-04 | Download + delete API | 1 | $1,600 | | | | | | | Planned | |

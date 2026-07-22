@@ -116,6 +116,7 @@ module "ecs" {
   app_origin                = "https://app.avroassets.com"
 
   attachments_bucket_arn  = module.attachments.bucket_arn
+  attachments_bucket_name = module.attachments.bucket_name
   attachments_kms_key_arn = module.attachments.kms_key_arn
 }
 

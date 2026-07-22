@@ -39,6 +39,7 @@ model User {
   schedulesCreated    DepreciationSchedule[]       @relation("scheduleCreator")
   schedulesUpdated    DepreciationSchedule[]       @relation("scheduleUpdater")
   categoryAssignments CategoryScheduleAssignment[]
+  attachmentsUploaded Attachment[]                 @relation("attachmentUploader")
 
   @@unique([idp, idpSubject])
   @@map("users")
@@ -183,6 +184,7 @@ model Asset {
   updater      User               @relation("assetUpdater", fields: [updatedBy], references: [id])
   purchase     Purchase?
   warranty     Warranty?
+  attachments  Attachment[]
 
   @@index([category])
   @@index([status])
@@ -224,6 +226,31 @@ model Warranty {
 
   @@index([endDate]) // NULLs (type NONE) never match date scans
   @@map("warranties")
+}
+
+// Attachment metadata (P5-01, FR-120–123, D§5.1/§12). Binary content lives
+// only in S3 (TEC/DEC: files never in the database); this row carries the
+// key, declared metadata, and the scan pipeline state. Soft delete via
+// deleted_at (D§12: S3 object removed immediately, row retained).
+model Attachment {
+  id               String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  assetId          String    @map("asset_id") @db.Uuid
+  s3Key            String    @unique @map("s3_key") // 'attachments/{asset_id}/{uuid}' — never user-derived (FR-122)
+  originalFilename String    @map("original_filename")
+  contentType      String    @map("content_type")
+  sizeBytes        BigInt    @map("size_bytes") // CHECK <= 26214400 (25 MB, FR-121) in migration
+  scanStatus       String    @default("PENDING") @map("scan_status") // PENDING|CLEAN|INFECTED|FAILED
+  context          String    @default("ASSET") // ASSET|DECOMMISSION
+  uploadedBy       String    @map("uploaded_by") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  asset    Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  uploader User  @relation("attachmentUploader", fields: [uploadedBy], references: [id])
+
+  @@index([assetId])
+  @@index([scanStatus])
+  @@map("attachments")
 }
 
 model Session {

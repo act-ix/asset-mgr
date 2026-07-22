@@ -142,6 +142,7 @@ describe('assets API ↔ OpenAPI contract (P4-04, D§6)', () => {
         '/api/v1/assets',
         '/api/v1/assets/{id}',
         '/api/v1/assets/bulk/schedule',
+        '/api/v1/assets/{assetId}/attachments',
         '/api/v1/schedules',
         '/api/v1/schedules/{id}',
         '/api/v1/schedules/{id}/archive',
@@ -163,6 +164,10 @@ describe('assets API ↔ OpenAPI contract (P4-04, D§6)', () => {
     );
     expect(Object.keys(doc.paths['/api/v1/schedules'].post.responses)).toEqual(
       expect.arrayContaining(['201', '400', '401', '403', '409']),
+    );
+    // FR-121 rejections (type 400, count 409) are part of the contract.
+    expect(Object.keys(doc.paths['/api/v1/assets/{assetId}/attachments'].post.responses)).toEqual(
+      expect.arrayContaining(['201', '400', '401', '403', '404', '409']),
     );
   });
 

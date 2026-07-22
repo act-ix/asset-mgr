@@ -87,6 +87,11 @@ variable "attachments_bucket_arn" {
   type = string
 }
 
+variable "attachments_bucket_name" {
+  description = "Attachments bucket name, passed to the app as ATTACHMENTS_BUCKET (FR-122, D§12) — non-secret"
+  type        = string
+}
+
 variable "attachments_kms_key_arn" {
   type = string
 }
