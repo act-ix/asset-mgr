@@ -42,10 +42,10 @@ Variance: agent delivery cost (tokens + AWS) vs. human-labor baseline, with note
 |---|---|---|
 | Engineer-days | 126.5 | 55 baseline-days delivered (Phases 0–4) in ~22.8 h agent wall-clock (incl. cross-phase follow-up fixes) |
 | Human-equivalent cost | **$202,400** | $88,000 of baseline delivered |
-| Input tokens | — | Phase-0 window: ~5.75 M cache-write + ~1.21 M fresh + ~124.1 M cache-read (dashboard actuals); Phases 1–4 estimates: ~16 M fresh + cache (reconciliation pending) |
-| Output tokens | — | Phase-0 window: ~919,000 (dashboard actuals); Phases 1–4 estimates: ~629,000 (reconciliation pending) |
-| Agent token cost | — | ~$66 Phase-0 window (dashboard) + ~$45 Phase 1 + ~$24 Phase 2 + ~$23 Phase 3 + ~$28 Phase 4 + ~$8 follow-up fixes (estimates) ≈ **~$194 total** |
-| AWS spend | — | ~$73/mo true dev run-rate (account total ≈ project; tagged view shows ~$44/mo until Fargate tag propagation is fixed — see Phase 4 report) |
+| Input tokens | — | Dashboard actuals: Phase-0 window ~5.75 M cache-write + ~1.21 M fresh + ~124.1 M cache-read; Phase-4 window (07-21) ~4.57 M cache-write + ~0.57 M fresh + ~86.6 M cache-read. Phases 1–3 estimates: ~8.3 M fresh + cache (reconciliation pending) |
+| Output tokens | — | Dashboard actuals: Phase-0 window ~919,000; Phase-4 window ~597,000. Phases 1–3 estimates: ~407,000 (reconciliation pending) |
+| Agent token cost | — | ~$66 Phase-0 window (dashboard) + ~$45 Phase 1 + ~$24 Phase 2 + ~$23 Phase 3 (estimates) + ~$54 Phase-4 window (dashboard, incl. follow-up fixes) ≈ **~$212 total** |
+| AWS spend | — | ~$73/mo true dev run-rate (account total ≈ project); Fargate tag propagation fixed 2026-07-21 — tagged view converges from 07-22 |
 
 ## Phase cost reports
 
@@ -150,10 +150,12 @@ Variance: agent delivery cost (tokens + AWS) vs. human-labor baseline, with note
 
 **AWS run-rate reconciliation (first with real tagged actuals):** `Project = asset-mgr` tagged costs report **~$1.45/day** (07-19, 07-20), but the account total is **~$2.42/day ≈ $73/mo**, and effectively all account spend is this project. The ~$0.97/day gap is untagged usage: **Fargate task compute (~$0.60/day) does not inherit the service's tags** (ECS `propagate_tags` not set — candidate one-line fix in the ECS module, needs a change request since it's outside any open task), VPC charges ~$0.36/day (public IPv4 + flow logs), Route 53 and Cost Explorer API pennies. True run-rate ≈ **$73/mo**, within ~10% of the ~$67/mo Phase-1 estimate (delta ≈ public-IPv4 charges introduced by AWS pricing, CE API calls). Pre-07-19 cost backfill never materialized amounts (tag activation applies going forward only) — historical spend stays estimated.
 
+**Reconciliation (2026-07-21, from stakeholder's Cursor dashboard export `usage-events-2026-07-21`):** the full 2026-07-21 working window (2026-07-21T02:24Z → 2026-07-22T01:09Z, 20 requests — Phase 4 tasks plus the P2-03/P3-02 follow-up fixes and the phase-report/CR session) totals **~4.57 M cache-write input, ~0.57 M fresh input, ~86.6 M cache-read, ~597 k output ≈ $54** at the billed rates (cache-write $3.75/M, input $3/M, cache-read $0.30/M, output $15/M; component sums verified against the export's Total column). Versus the ~$36 estimate (~1.5× under), the misses were: **output** — 597 k actual vs ~250 k estimated, because a thinking model bills reasoning tokens as output that never appear in the visible diff; and **cache reads** — $26 (~48% of spend), again the largest line. The follow-up-fix share reconciles almost exactly (~$9.4 actual vs ~$8 estimated; rows at 02:24–03:28Z); the Phase-4-task share is ~$44 vs ~$28 estimated. Also noted: the per-task "Input tokens" figures (~7.7 M summed) actually approximate cache-write + fresh combined (~5.1 M actual) — treat recorded per-task input as an upper bound. Method fix going forward: output-token estimates ×2–2.5 for thinking-model tasks; single long-context sessions dominate cache-read cost (one session start alone re-read 32.7 M tokens ≈ $10 — a summarization boundary), so keep sessions scoped tightly per task. Even at $54, the full-window delivery cost ≈ **0.19%** of the $28,800 Phase-4 human-labor baseline.
+
 **Open stakeholder items exiting Phase 4:**
-1. **ECS task-tag propagation** — ~~approve a small change request to set `propagate_tags = "SERVICE"` on the ECS service (infra/modules/ecs) so Fargate compute lands under the project tag~~ **approved and applied 2026-07-21** (stakeholder sign-off same evening); tagged actuals should converge on the account total from 07-22 onward.
-2. **Token reconciliation** — dashboard actuals for the 2026-07-21 window (Phase 4 + follow-up fixes).
-3. **Graphify re-evaluation** stays scheduled for after Phase 6 (stakeholder decision 2026-07-21, recorded below).
+1. **ECS task-tag propagation** — ~~approve a small change request to set `propagate_tags = "SERVICE"` on the ECS service (infra/modules/ecs) so Fargate compute lands under the project tag~~ **approved and applied 2026-07-21** (stakeholder sign-off same evening; pipeline apply + forced service redeploy verified — running task now tagged); tagged actuals should converge on the account total from 07-22 onward.
+2. **Token reconciliation** — ~~dashboard actuals for the 2026-07-21 window~~ **received and reconciled 2026-07-21** (see reconciliation paragraph above).
+3. **Graphify re-evaluation** stays scheduled for after Phase 6 (stakeholder decision 2026-07-21, reconfirmed same evening — no action).
 
 ## Scheduled re-evaluations
 
