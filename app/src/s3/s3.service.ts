@@ -1,5 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { GetObjectTaggingCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  GetObjectTaggingCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { ConfigService } from '../config/config.service';
 
@@ -56,6 +62,29 @@ export class S3Service {
         signableHeaders: new Set(['content-type', 'content-length']),
       },
     );
+  }
+
+  /**
+   * Presigned GET for a CLEAN attachment (P5-04, FR-122, D§12 download):
+   * ≤ 5 minutes, forced `attachment` disposition with the original
+   * filename (sanitized — the S3 key itself never derives from it).
+   */
+  async presignDownload(key: string, filename: string): Promise<string> {
+    return getSignedUrl(
+      this.client,
+      new GetObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        ResponseContentDisposition: `attachment; filename="${filename.replace(/["\\\r\n]/g, '_')}"`,
+      }),
+      { expiresIn: PRESIGN_EXPIRY_SECONDS },
+    );
+  }
+
+  /** Immediate object removal on soft delete (D§12, NFR-207). Idempotent —
+   *  S3 DeleteObject on a missing key succeeds. */
+  async deleteObject(key: string): Promise<void> {
+    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
   }
 
   /**

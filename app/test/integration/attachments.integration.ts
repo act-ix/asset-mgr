@@ -249,6 +249,50 @@ describe('attachments upload API (P5-01, FR-120–122, D§12)', () => {
     });
   });
 
+  describe('download URLs (P5-04, FR-122/123, D§12)', () => {
+    const setStatus = async (id: string, status: string): Promise<void> => {
+      await prisma.query(`UPDATE attachments SET scan_status = $1 WHERE id = $2`, [status, id]);
+    };
+
+    it('issues a 5-minute presigned GET with attachment disposition for CLEAN files', async () => {
+      const created = await upload(hr, assetId, pdfIntent({ filename: 'manual.pdf' })).expect(201);
+      const id = (created.body as CreatedBody).attachment.id;
+      await setStatus(id, 'CLEAN');
+
+      const res = await viewer.post(`/attachments/${id}/download-url`).set(XRW).expect(200);
+      const body = res.body as { url: string; expiresInSeconds: number };
+      expect(body.expiresInSeconds).toBe(300);
+      const url = new URL(body.url);
+      expect(url.searchParams.get('X-Amz-Expires')).toBe('300');
+      // FR-122 attachment disposition with the original filename.
+      expect(url.searchParams.get('response-content-disposition')).toBe(
+        'attachment; filename="manual.pdf"',
+      );
+      // The key in the URL is the stored UUID key, not filename-derived.
+      expect(url.pathname).toMatch(new RegExp(`/attachments/${assetId}/`));
+      expect(url.pathname).not.toContain('manual');
+    });
+
+    it('refuses non-CLEAN downloads with attachment/not-clean (FR-123)', async () => {
+      const created = await upload(hr, assetId, pdfIntent()).expect(201);
+      const id = (created.body as CreatedBody).attachment.id;
+
+      // PENDING (fresh row), INFECTED, FAILED — all 409, never a URL.
+      for (const status of ['PENDING', 'INFECTED', 'FAILED']) {
+        await setStatus(id, status);
+        const res = await hr.post(`/attachments/${id}/download-url`).set(XRW).expect(409);
+        expect((res.body as Problem).type).toContain('attachment/not-clean');
+      }
+    });
+
+    it('404s unknown attachments', async () => {
+      await hr
+        .post('/attachments/00000000-0000-4000-8000-000000000000/download-url')
+        .set(XRW)
+        .expect(404);
+    });
+  });
+
   describe('authz + validation (FR-120, D§4.2)', () => {
     it('rejects View Only uploads with 403', async () => {
       const res = await upload(viewer, assetId, pdfIntent()).expect(403);

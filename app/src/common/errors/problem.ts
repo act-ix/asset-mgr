@@ -21,6 +21,7 @@ export const PROBLEM_TYPES = {
   ASSET_INVALID_TRANSITION: 'asset/invalid-transition',
   ATTACHMENT_TYPE_NOT_ALLOWED: 'attachment/type-not-allowed',
   ATTACHMENT_LIMIT_EXCEEDED: 'attachment/limit-exceeded',
+  ATTACHMENT_NOT_CLEAN: 'attachment/not-clean',
   DECOMMISSION_READ_ONLY: 'decommission/read-only',
   INTERNAL: 'internal/unexpected',
 } as const;

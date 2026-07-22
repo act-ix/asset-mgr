@@ -242,6 +242,51 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           'x-roles': ['HR_ADMIN', 'APP_ADMIN'],
         },
       },
+      '/api/v1/attachments/{id}/download-url': {
+        post: {
+          operationId: 'attachmentDownloadUrl',
+          summary:
+            '5-minute presigned GET with attachment disposition after authz + CLEAN check (FR-122/123); POST keeps the URL out of logs (NFR-201)',
+          parameters: [uuidParam],
+          responses: {
+            '200': {
+              description: 'Presigned URL',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      url: { type: 'string' },
+                      expiresInSeconds: { type: 'integer' },
+                    },
+                    required: ['url', 'expiresInSeconds'],
+                  },
+                },
+              },
+            },
+            '401': problemResponse('Not signed in'),
+            '404': problemResponse('Unknown or deleted attachment'),
+            '409': problemResponse(
+              'Not CLEAN — pending, infected, or failed (attachment/not-clean, FR-123)',
+            ),
+          },
+          'x-roles': ['VIEW_ONLY', 'HR_ADMIN', 'APP_ADMIN'],
+        },
+      },
+      '/api/v1/attachments/{id}': {
+        delete: {
+          operationId: 'deleteAttachment',
+          summary: 'Soft delete + immediate S3 object removal (D§12, NFR-207)',
+          parameters: [uuidParam],
+          responses: {
+            '204': { description: 'Deleted' },
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('Role not permitted (View Only)'),
+            '404': problemResponse('Unknown or already deleted attachment'),
+          },
+          'x-roles': ['HR_ADMIN', 'APP_ADMIN'],
+        },
+      },
       '/api/v1/schedules': {
         get: {
           operationId: 'listSchedules',

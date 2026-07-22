@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { AuditService } from '../audit/audit.service';
+import { logger } from '../common/logging/logger';
 import { AppProblem, PROBLEM_TYPES } from '../common/errors/problem';
 import { PrismaService } from '../prisma/prisma.service';
 import { PRESIGN_EXPIRY_SECONDS, S3Service } from '../s3/s3.service';
@@ -138,5 +139,80 @@ export class AttachmentsService {
         headers: { 'Content-Type': body.contentType },
       },
     };
+  }
+
+  /**
+   * 5-minute presigned GET after authz + CLEAN check (P5-04, FR-122/123,
+   * D§12). Anything not CLEAN — still scanning, infected, failed — is
+   * never downloadable (409); quarantined objects are additionally
+   * unreadable at the bucket policy level.
+   */
+  async downloadUrl(id: string): Promise<{ url: string; expiresInSeconds: number }> {
+    const res = await this.prisma.query(
+      `SELECT s3_key, original_filename, scan_status FROM attachments
+        WHERE id = $1 AND deleted_at IS NULL`,
+      [id],
+    );
+    if (res.rowCount === 0) {
+      throw new AppProblem(PROBLEM_TYPES.NOT_FOUND, 'Attachment not found', HttpStatus.NOT_FOUND);
+    }
+    const row = res.rows[0] as { s3_key: string; original_filename: string; scan_status: string };
+    if (row.scan_status !== 'CLEAN') {
+      throw new AppProblem(
+        PROBLEM_TYPES.ATTACHMENT_NOT_CLEAN,
+        'Attachment not available',
+        HttpStatus.CONFLICT,
+        row.scan_status === 'PENDING'
+          ? 'The file is still being scanned; try again shortly.'
+          : 'The file failed the malware/content scan and cannot be downloaded (FR-123).',
+      );
+    }
+    return {
+      url: await this.s3.presignDownload(row.s3_key, row.original_filename),
+      expiresInSeconds: PRESIGN_EXPIRY_SECONDS,
+    };
+  }
+
+  /**
+   * Soft delete + immediate S3 removal (P5-04, D§12, NFR-207). The row
+   * survives for referential history; the bucket's noncurrent-version
+   * lifecycle purges the object content within 30 days.
+   */
+  async remove(id: string): Promise<void> {
+    const row = await this.prisma.transaction(async (client) => {
+      const res = await client.query(
+        `UPDATE attachments SET deleted_at = now()
+          WHERE id = $1 AND deleted_at IS NULL
+          RETURNING asset_id, s3_key, original_filename`,
+        [id],
+      );
+      if (res.rowCount === 0) {
+        throw new AppProblem(PROBLEM_TYPES.NOT_FOUND, 'Attachment not found', HttpStatus.NOT_FOUND);
+      }
+      const r = res.rows[0] as { asset_id: string; s3_key: string; original_filename: string };
+      await this.audit.record(client, {
+        action: 'attachment.delete',
+        entityType: 'attachment',
+        entityId: id,
+        before: { assetId: r.asset_id, filename: r.original_filename },
+        after: null,
+      });
+      return r;
+    });
+
+    // Best-effort immediate removal at both possible locations (clean
+    // objects live under attachments/, quarantined ones under the mirror
+    // key; DeleteObject is idempotent on missing keys). A failure leaves
+    // the object for the lifecycle purge and feeds the error alarm.
+    const quarantineKey = `quarantine/${row.s3_key.replace(/^attachments\//, '')}`;
+    try {
+      await this.s3.deleteObject(row.s3_key);
+      await this.s3.deleteObject(quarantineKey);
+    } catch (err) {
+      logger.error(
+        { err, event: 'attachment_s3_delete_failed', attachmentId: id },
+        'S3 object removal failed after soft delete',
+      );
+    }
   }
 }
