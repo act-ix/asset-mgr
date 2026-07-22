@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { GetObjectTaggingCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { ConfigService } from '../config/config.service';
 
@@ -56,5 +56,37 @@ export class S3Service {
         signableHeaders: new Set(['content-type', 'content-length']),
       },
     );
+  }
+
+  /**
+   * The `scan` verdict tag the ClamAV Lambda leaves on an object (P5-02
+   * contract): `clean` at the original key; `infected`/`failed` on the
+   * mirrored `quarantine/` copy (the original is deleted on quarantine).
+   * Returns null when the object is missing or not yet tagged — i.e.
+   * still pending.
+   */
+  async getScanVerdict(key: string): Promise<string | null> {
+    // { missing: true } distinguishes "object gone" (check quarantine)
+    // from "object present but untagged" (still pending).
+    const tagAt = async (k: string): Promise<{ verdict: string | null; missing: boolean }> => {
+      try {
+        const res = await this.client.send(
+          new GetObjectTaggingCommand({ Bucket: this.bucket, Key: k }),
+        );
+        return {
+          verdict: res.TagSet?.find((t) => t.Key === 'scan')?.Value ?? null,
+          missing: false,
+        };
+      } catch (err) {
+        if ((err as { name?: string }).name === 'NoSuchKey')
+          return { verdict: null, missing: true };
+        throw err;
+      }
+    };
+
+    const original = await tagAt(key);
+    if (!original.missing) return original.verdict;
+    const quarantined = await tagAt(`quarantine/${key.replace(/^attachments\//, '')}`);
+    return quarantined.verdict;
   }
 }

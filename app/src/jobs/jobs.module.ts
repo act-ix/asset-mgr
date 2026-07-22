@@ -1,10 +1,14 @@
 import { Module } from '@nestjs/common';
 import { ScheduleModule } from '@nestjs/schedule';
+import { AuditModule } from '../audit/audit.module';
+import { S3Module } from '../s3/s3.module';
+import { ScanSweepJob } from './scan-sweep.job';
 import { SessionCleanupJob } from './session-cleanup.job';
 
 /** Scheduled jobs (advisory-locked, idempotent — AGENTS §5). */
 @Module({
-  imports: [ScheduleModule.forRoot()],
-  providers: [SessionCleanupJob],
+  imports: [ScheduleModule.forRoot(), S3Module, AuditModule],
+  providers: [SessionCleanupJob, ScanSweepJob],
+  exports: [ScanSweepJob],
 })
 export class JobsModule {}
