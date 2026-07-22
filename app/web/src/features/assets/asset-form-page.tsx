@@ -5,6 +5,7 @@ import { ApiError } from '@/lib/api';
 import { messageForProblem } from '@/lib/error-catalog';
 import { cn } from '@/lib/utils';
 import { createAsset, fetchAssetDetail, fetchManufacturers, updateAsset } from './assets-api';
+import { AttachmentsPanel } from './attachments-panel';
 import {
   SPEC_FIELDS,
   specsPayload,
@@ -127,8 +128,8 @@ function Field({
 
 /**
  * Asset create/edit form (P4-07, FR-104, NFR-212, D§11.2): multi-step
- * Details → Specs → Purchase & Warranty → Attachments (Phase 5
- * placeholder). Spec fields are category-driven; switching category keeps
+ * Details → Specs → Purchase & Warranty → Attachments (upload panel in
+ * edit mode — P5-05). Spec fields are category-driven; switching category keeps
  * shared input (values live in one record, projected per category on
  * submit). Failed mutations preserve every field (NFR-215); leaving with
  * unsaved changes warns first.
@@ -708,12 +709,17 @@ function AssetForm({ id, initial }: { id?: string; initial?: AssetDetail }) {
           </div>
         )}
 
-        {step === 3 && (
-          <p className="rounded-md border border-dashed border-border-token p-6 text-center text-sm text-text-muted">
-            Attachments (photos, receipts, documents) arrive with Phase 5. Save the asset now and
-            add files from its detail page later.
-          </p>
-        )}
+        {step === 3 &&
+          (isEdit ? (
+            // Uploads attach to the persisted record immediately (P5-05) —
+            // they are not part of the form submit.
+            <AttachmentsPanel assetId={id!} canEdit />
+          ) : (
+            <p className="rounded-md border border-dashed border-border-token p-6 text-center text-sm text-text-muted">
+              Attachments (photos, receipts, documents) can be added once the asset exists. Save the
+              asset now and add files from its detail page.
+            </p>
+          ))}
 
         <div className="flex items-center justify-between border-t border-border-token pt-4">
           <button

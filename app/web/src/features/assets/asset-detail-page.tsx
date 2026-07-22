@@ -6,6 +6,7 @@ import { ApiError } from '@/lib/api';
 import { messageForProblem } from '@/lib/error-catalog';
 import { useSessionUser } from '@/features/auth/session-provider';
 import { fetchAssetDetail, fetchSchedules, updateAsset } from './assets-api';
+import { AttachmentsPanel } from './attachments-panel';
 import { SPEC_FIELDS } from './spec-fields';
 import type { AssetDetail } from './types';
 
@@ -179,6 +180,12 @@ export function AssetDetailPage() {
             ]}
           />
         </Card>
+
+        <div className="lg:col-span-2">
+          <Card title="Attachments">
+            <AttachmentsPanel assetId={a.id} canEdit={mutable} />
+          </Card>
+        </div>
       </div>
     </section>
   );

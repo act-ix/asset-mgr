@@ -21,6 +21,9 @@ const CATALOG: Record<string, string> = {
   'schedule/archived': 'Archived schedules cannot receive new assignments.',
   'asset/invalid-transition': 'This status change is not allowed from the current state.',
   'attachment/type-not-allowed': 'This file type is not allowed.',
+  'attachment/limit-exceeded': 'This asset already has the maximum of 20 attachments.',
+  'attachment/not-clean':
+    'This file is not available yet — it is still being scanned or failed the virus scan.',
   'decommission/read-only': 'Decommissioned assets are read-only.',
   'internal/unexpected': 'Something went wrong on our side. Please try again.',
 };

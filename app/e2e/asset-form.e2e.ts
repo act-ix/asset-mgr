@@ -145,7 +145,9 @@ for (const category of ['SMARTPHONE', 'TABLET', 'LAPTOP', 'DESKTOP']) {
     await fillPurchaseAndWarranty(page);
     await page.getByRole('button', { name: 'Next' }).click();
 
-    await expect(page.getByText(/Attachments .* arrive with Phase 5/)).toBeVisible();
+    // Create mode: uploads need a persisted asset first (P5-05 panel is
+    // edit/detail only), so the step shows the save-first note.
+    await expect(page.getByText(/Attachments .* can be added once the asset exists/)).toBeVisible();
     await page.getByRole('button', { name: 'Create asset' }).click();
     await page.waitForURL('**/assets');
 
