@@ -170,6 +170,28 @@ Phase 3 reconciles almost exactly ($24 actual vs ~$23 estimated). The combined P
 2. **Token reconciliation** — ~~dashboard actuals for the 2026-07-21 window~~ **received and reconciled 2026-07-21** (see reconciliation paragraph above).
 3. **Graphify re-evaluation** stays scheduled for after Phase 6 (stakeholder decision 2026-07-21, reconfirmed same evening — no action).
 
+### Phase 5 Cost Report — 2026-07-22
+
+| Task | Human labor baseline | Input tokens (fresh + cache-write) | Output tokens | Token cost (incl. cache share) | AWS cost delta (monthly) |
+|---|---|---|---|---|---|
+| P5-01 | $2,400 | ~800,000 | ~20,000 | ~$2.70 | $0 |
+| P5-02 | $4,000 | ~1,200,000 | ~30,000 | ~$4.20 | ~$1 (Lambda + ECR storage) |
+| P5-03 | $1,600 | ~500,000 | ~14,000 | ~$1.80 | $0 |
+| P5-04 | $1,600 | ~600,000 | ~16,000 | ~$2.10 | $0 |
+| P5-05 | $3,200 | ~700,000 | ~22,000 | ~$2.60 | $0 |
+| **PHASE TOTAL** | **$12,800** | **~3,800,000** | **~102,000** | **~$13.40** | **~$1/mo (run-rate ≈ $74/mo)** |
+
+**Estimates only — reconciliation deferred to Phase 7 by stakeholder decision (2026-07-21):** the next Cursor usage export arrives after Phase 7; these figures use the post-Phase-4 method (per-task input ≈ fresh + cache-write upper bound, output ×2–2.5 for thinking-model reasoning, cache-read share folded into token cost). Applying the Phase-4 correction factor (~1.5× under on estimates), the true Phase-5 window cost likely lands around **$20–25**.
+
+**Variance (on estimates):** agent delivery cost ≈ **$13** (likely $20–25 actual) vs. a **$12,800** human-labor baseline (~0.1–0.2%) at ~2.6 h wall-clock vs. 8 estimated engineer-days. Phase highlights: complete attachment pipeline per D§12 — schema with DB-level size/status CHECKs, presign-gated upload API (type/size/count validated before any URL is minted), container-image ClamAV Lambda with magic-byte verification and quarantine flow (verified live with EICAR in dev), weekly definitions rebuild with an EICAR smoke gate in CI (NFR-224), sweep job folding S3 verdicts into the DB under an advisory lock, CLEAN-gated downloads + soft delete, and the full UI (drag-drop → direct-to-S3 progress → "Scanning…" → download). D§14 security headers (explicit CSP, HSTS, nosniff) shipped with P5-05 since the direct-to-S3 PUT required the bucket origin in `connect-src`. Two AC items verified against live AWS: presigned-GET expiry (200 at t=0 → 403 at t+6 min) and the EICAR quarantine path; all test objects cleaned up under the pre-approved cleanup.
+
+**AWS actuals (CE, `Project = asset-mgr`):** tagged ~$1.45/day through 07-20; 07-21 shows $0.75 tagged / $1.28 total but is still ingesting (07-22 not yet posted), so the ECS `propagate_tags` convergence check (expected from 07-22 onward) moves to the Phase 6 report. Phase-5 additions are usage-priced and near-zero at dev volume: Lambda invocations (per upload), ECR image storage for the scanner (~$1/mo as weekly rebuilds accumulate toward the 30-image lifecycle cap), S3 request pennies.
+
+**Open stakeholder items exiting Phase 5:**
+1. **Token reconciliation** — ships with the Phase 7 report from the stakeholder's next usage export (Phases 5+6 together).
+2. **Graphify re-evaluation** — due after Phase 6, before Phase 7 starts (unchanged).
+3. **SES identity** — Phase 6 (notifications) needs the SES sending identity/domain verified; this is a human-owned external item (AGENTS §10) — flagging ahead of Phase 6 kickoff.
+
 ## Scheduled re-evaluations
 
 - **Phase 7 end — token reconciliation export (stakeholder request 2026-07-21).** The stakeholder uploads the next full usage-events PDF **after Phase 7 completes** — remind them at Phase 7 end. Phase 5 and Phase 6 cost reports therefore ship with estimates (method: fresh+cache-write input recorded per task, output ×2–2.5 for thinking models, cache-read share added) and their reconciliation lands in the Phase 7 report.
