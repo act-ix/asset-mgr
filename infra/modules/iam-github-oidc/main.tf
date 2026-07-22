@@ -163,6 +163,9 @@ data "aws_iam_policy_document" "app_push" {
     actions = [
       "lambda:UpdateFunctionCode",
       "lambda:GetFunction",
+      # Read-only; required by `aws lambda wait function-updated` in the
+      # scanner-image workflow's post-update verification step.
+      "lambda:GetFunctionConfiguration",
     ]
     # name_prefix is project-level ("asset-mgr"); the wildcard covers the
     # per-env function names (asset-mgr-dev-, asset-mgr-prod-…), matching
