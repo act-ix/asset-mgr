@@ -209,7 +209,7 @@ This document provides the **inverse view** the other baselines do not: for ever
 
 | Req | Method | AC | Owning suite / task | Test / evidence reference | Status |
 |---|---|---|---|---|---|
-| NFR-220 | Integration + Pipeline | — | P0-02 (`/readyz` 503); smoke `/healthz` | — | Planned |
+| NFR-220 | Integration + Pipeline | — | P0-02 (`/readyz` 503); smoke `/healthz` | P0-02 (2026-07-17): live scaffold verification — `/healthz` 200, `/readyz` 503 without DB; automated regression in `app/src/health/health.controller.spec.ts` (readyz 503 on unreachable DB — unit-level, mocked Prisma). P2-05 (2026-07-17): `/readyz` 200 against RDS as `app_runtime` (M1 evidence). Pipeline: infra-cd `smoke` job asserts `/healthz` 200 + TLS 1.3 on every apply (runs 29626437529, 29884731310) | Done (row updated 2026-07-21 — evidence existed since Phase 2) |
 | NFR-221 | Demonstration | — | P10-03 (restore drill vs. RPO/RTO) | — | Planned |
 | NFR-222 | Demonstration + Inspection | — | P1-10 (forced task kill → alarm; alarm inventory) | Interim (P1-10, 2026-07-17): forced `stop-task` → `ecs-running-below-desired` OK→ALARM at 19:27:46, OK on self-heal at 19:28:46 (alarm history); 15 synthetic level-50 log events → `app-error-rate` ALARM at 19:27:07. Full D§18 alarm set + metric filters + dashboard deployed; SNS topic live (email subscription pending stakeholder address) | Partial |
 | NFR-223 | Demonstration | — | P10-04 (rollback executed from runbook alone) | — | Planned |
