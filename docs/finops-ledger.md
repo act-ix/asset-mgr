@@ -209,15 +209,15 @@ Phase 3 reconciles almost exactly ($24 actual vs ~$23 estimated). The combined P
 
 **AWS actuals (CE, `Project = asset-mgr`):** tagged spend converged with the ECS `propagate_tags` change from the Phase-5 CR — 07-20 $1.45, 07-21 $1.45 (now fully ingested; the earlier $0.75 partial resolved), 07-22 $1.04 still ingesting. Run-rate holds at ≈ $74/mo; Phase 6 added only Route 53 record churn and sandbox SES sends (both $0). The account remains in the **SES sandbox** — production access (a human-owned console request) is required before real admin mailboxes can receive digests at launch; verified-recipient testing suffices for Phases 6–9.
 
-**Open stakeholder items exiting Phase 6:**
-1. **Graphify re-evaluation — due now** (scheduled "after Phase 6, before Phase 7 starts"): repo is at ~260 tracked files with the dashboard/reports UI churn still ahead; recommend keeping it deferred until the Phase 8 settings work unless token costs spike — your call before Phase 7 kicks off.
-2. **Token reconciliation** — Phases 5+6 reconcile together from your next usage export after Phase 7 (unchanged).
-3. **SES production access** — before launch (P10), request SES production access in the console so digest email can leave the sandbox; not needed for Phases 7–9.
+**Open stakeholder items exiting Phase 6** *(updated 2026-07-22 evening — stakeholder responses received)*:
+1. **Graphify re-evaluation — RESOLVED: pushed to post-Phase-10 wrap-up** (stakeholder decision 2026-07-22). Moved out of the Phase 7 gate; see the updated entry under "Scheduled re-evaluations".
+2. **Token reconciliation — confirmed.** Stakeholder uploads the usage report after Phase 7 (2026-07-22); Phases 5+6 reconcile in the Phase 7 report.
+3. **SES production access** — before launch (P10-02 lists it explicitly), request SES production access in the console so digest email can leave the sandbox; not needed for Phases 7–9.
 
 ## Scheduled re-evaluations
 
 - **Phase 7 end — token reconciliation export (stakeholder request 2026-07-21).** The stakeholder uploads the next full usage-events PDF **after Phase 7 completes** — remind them at Phase 7 end. Phase 5 and Phase 6 cost reports therefore ship with estimates (method: fresh+cache-write input recorded per task, output ×2–2.5 for thinking models, cache-read share added) and their reconciliation lands in the Phase 7 report.
-- **Phase 7 start — Graphify.** Re-evaluate installing Graphify (open-source knowledge-graph codebase index, `pip install graphifyy`) to cut agent token costs once the repo exceeds ~500 files: verify its Claude Code `PreToolUse` hook is fixed and compatible with the `.agents/` guardrail chain, add `graphify-out/` to ignore files, and trial it on structural queries. Skip if the repo is still small or churning heavily. *(Stakeholder request 2026-07-17; evaluated at Phase 4 start 2026-07-21 — repo at 216 tracked files with heavy churn ahead, stakeholder deferred to after Phase 6, before starting Phase 7.)*
+- **Post-Phase-10 wrap-up — Graphify.** Re-evaluate installing Graphify (open-source knowledge-graph codebase index, `pip install graphifyy`) to cut agent token costs once the repo exceeds ~500 files: verify its Claude Code `PreToolUse` hook is fixed and compatible with the `.agents/` guardrail chain, add `graphify-out/` to ignore files, and trial it on structural queries. Now a **post-launch wrap-up follow-up item**: evaluate after Phase 10 completes, when the codebase is stable and post-launch maintenance sessions (bug fixes, enhancements) would benefit most from cheap structural lookups. *(Stakeholder request 2026-07-17; evaluated at Phase 4 start 2026-07-21 — repo at 216 tracked files with heavy churn ahead, deferred to post-Phase-6; stakeholder pushed to post-Phase-10 wrap-up 2026-07-22.)*
 
 ## Per-task ledger
 
