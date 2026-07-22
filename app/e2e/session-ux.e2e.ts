@@ -24,6 +24,22 @@ async function mockApi(page: Page): Promise<{ meCalls: () => number }> {
   await page.route('**/api/v1/notifications**', (route) =>
     route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 1, openCount: 0 } }),
   );
+  // The P7-02 dashboard fetches aggregates on the landing page.
+  await page.route('**/api/v1/dashboard/summary', (route) =>
+    route.fulfill({
+      json: {
+        totals: { assetCount: 0, originalValue: '0.00', currentValue: '0.00' },
+        byCategory: [],
+        byStatus: [],
+        inactiveAssignees: { count: 0, assets: [] },
+      },
+    }),
+  );
+  await page.route('**/api/v1/dashboard/charts', (route) =>
+    route.fulfill({
+      json: { valueOverTime: [], byCategory: [], ageHistogram: [], expirations: [] },
+    }),
+  );
   return { meCalls: () => calls };
 }
 

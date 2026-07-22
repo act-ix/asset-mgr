@@ -52,6 +52,14 @@ interface MockState {
   bulkClearCalls: number;
 }
 
+const EMPTY_SUMMARY = {
+  totals: { assetCount: 0, originalValue: '0.00', currentValue: '0.00' },
+  byCategory: [],
+  byStatus: [],
+  inactiveAssignees: { count: 0, assets: [] },
+};
+const EMPTY_CHARTS = { valueOverTime: [], byCategory: [], ageHistogram: [], expirations: [] };
+
 /** Stateful mock over the four notification endpoints. */
 async function mockApi(page: Page, me = HR_ME): Promise<MockState> {
   const state: MockState = {
@@ -67,6 +75,11 @@ async function mockApi(page: Page, me = HR_ME): Promise<MockState> {
 
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: me }));
   await page.route('**/healthz', (route) => route.fulfill({ json: { status: 'ok' } }));
+  // The P7-02 dashboard fetches aggregates on the landing page.
+  await page.route('**/api/v1/dashboard/summary', (route) =>
+    route.fulfill({ json: EMPTY_SUMMARY }),
+  );
+  await page.route('**/api/v1/dashboard/charts', (route) => route.fulfill({ json: EMPTY_CHARTS }));
 
   await page.route('**/api/v1/notifications**', (route) => {
     const url = new URL(route.request().url());
