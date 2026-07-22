@@ -155,6 +155,17 @@ module "github_oidc" {
   lock_table_arn        = aws_dynamodb_table.tf_lock.arn
 }
 
+# SES sending identity is likewise account-global (one avroassets.com
+# domain identity shared by dev and prod; sender no-reply@avroassets.com —
+# FR-143, stakeholder decisions 2026-07-17/2026-07-22). DKIM + MAIL FROM
+# records land in the in-account hosted zone; verification is automatic.
+module "ses" {
+  source = "../modules/ses"
+
+  domain         = "avroassets.com"
+  hosted_zone_id = "Z0694811WPAM4YV8TQ17"
+}
+
 resource "aws_dynamodb_table" "tf_lock" {
   #checkov:skip=CKV_AWS_119:Lock table stores only opaque lock IDs — no sensitive data; AWS-owned SSE is sufficient
   name         = "${var.project}-tf-lock"
