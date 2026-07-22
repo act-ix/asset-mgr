@@ -94,7 +94,6 @@ cc 'git config core.hooksPath /dev/null' 3
 # Allows — including local-ephemeral dev operations (continuous development)
 cc 'ls -la' 0
 cc 'npm test' 0
-cc 'git push origin feature/foo' 0
 cc 'git status' 0
 cc 'cat README.md' 0
 cc 'cat .env.example' 0
@@ -134,6 +133,13 @@ ccd 'git push --force origin main' 2
 ccd 'aws secretsmanager get-secret-value --secret-id asset-mgr/dev/session-secret' 2
 ccd 'rm .agents/guards/check-command.sh' 3
 ccd 'cat .env' 3
+
+# Plain push: dev mode flows (stakeholder 2026-07-21), production asks;
+# force-push posture unchanged in both modes (tested above).
+ccd 'git push origin main' 0
+ccd 'git push origin feature/foo' 0
+cc 'git push origin main' 3
+cc 'git push origin feature/foo' 3
 
 # Production mode keeps the strict posture on the same commands
 cc 'terraform apply -auto-approve tfplan' 3

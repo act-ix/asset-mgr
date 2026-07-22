@@ -172,6 +172,7 @@ Phase 3 reconciles almost exactly ($24 actual vs ~$23 estimated). The combined P
 
 ## Scheduled re-evaluations
 
+- **Phase 7 end — token reconciliation export (stakeholder request 2026-07-21).** The stakeholder uploads the next full usage-events PDF **after Phase 7 completes** — remind them at Phase 7 end. Phase 5 and Phase 6 cost reports therefore ship with estimates (method: fresh+cache-write input recorded per task, output ×2–2.5 for thinking models, cache-read share added) and their reconciliation lands in the Phase 7 report.
 - **Phase 7 start — Graphify.** Re-evaluate installing Graphify (open-source knowledge-graph codebase index, `pip install graphifyy`) to cut agent token costs once the repo exceeds ~500 files: verify its Claude Code `PreToolUse` hook is fixed and compatible with the `.agents/` guardrail chain, add `graphify-out/` to ignore files, and trial it on structural queries. Skip if the repo is still small or churning heavily. *(Stakeholder request 2026-07-17; evaluated at Phase 4 start 2026-07-21 — repo at 216 tracked files with heavy churn ahead, stakeholder deferred to after Phase 6, before starting Phase 7.)*
 
 ## Per-task ledger

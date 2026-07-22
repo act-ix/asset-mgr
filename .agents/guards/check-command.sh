@@ -14,8 +14,9 @@
 # "development" or "production" (AGENTS_MODE env var overrides, for tests).
 #   development — Tier-2 asks are relaxed for operations scoped to the dev
 #     environment (asset-mgr-dev / asset-mgr/dev resources, terraform apply
-#     outside envs/prod, prisma migrate deploy) so routine development flows
-#     without approvals. Tier-1 denies, self-protection, repo/docs/git
+#     outside envs/prod, prisma migrate deploy, plain non-force git push —
+#     stakeholder 2026-07-21) so routine development flows without
+#     approvals. Tier-1 denies, self-protection, repo/docs/git
 #     protections, and anything prod-scoped keep asking/denying.
 #   production — every Tier-2 ask applies (pre-launch posture). Flip the
 #     mode file back at launch (P10-02) — see AGENTS.md §9.
@@ -168,6 +169,12 @@ fi
 # for continuous development — recoverable via reflog and PR review.
 matches '\bgit\s+push\b[^|;&]*(--force(-with-lease)?|\s-f\b)' && \
   ask "git force-push."
+# Plain (non-force) push: pre-approved in development mode (stakeholder
+# 2026-07-21) so the single-agent direct-to-main flow doesn't stall on
+# routine publishes; production mode restores the approval gate.
+if matches '\bgit\s+push\b'; then
+  is_dev_mode || ask "git push in production mode requires approval."
+fi
 matches '\bgit\s+(filter-branch|filter-repo)\b' && \
   ask "git history rewrite."
 
