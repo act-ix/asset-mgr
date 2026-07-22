@@ -1,25 +1,17 @@
-import { useQuery } from '@tanstack/react-query';
-import { apiGet } from '@/lib/api';
+import { NotificationsPanel } from '@/features/notifications/notifications-panel';
 
-interface HealthResponse {
-  status: string;
-}
-
+/**
+ * Landing page (FR-130). The notification panel (P6-04) is live; summary
+ * cards and the four visualizations arrive with Phase 7 (P7-02).
+ */
 export function DashboardPage() {
-  const health = useQuery({
-    queryKey: ['healthz'],
-    queryFn: () => apiGet<HealthResponse>('/healthz'),
-  });
-
   return (
     <section>
-      <h1 className="text-2xl font-semibold">Asset Manager</h1>
-      <p className="mt-2 text-sm text-slate-600">
-        Scaffold build (P0-03). Dashboard widgets arrive with Phase 7.
-      </p>
-      <p className="mt-4 text-xs text-slate-500">
-        API status: {health.isLoading ? 'checking…' : (health.data?.status ?? 'unreachable')}
-      </p>
+      <h1 className="text-2xl font-semibold">Dashboard</h1>
+      <p className="mt-2 text-sm text-text-muted">Summary cards and charts arrive with Phase 7.</p>
+      <div className="mt-6 rounded-lg border border-border-token bg-surface p-4">
+        <NotificationsPanel />
+      </div>
     </section>
   );
 }

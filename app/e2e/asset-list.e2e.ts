@@ -53,6 +53,10 @@ async function mockApi(page: Page): Promise<{ lastListQuery: () => URLSearchPara
   let lastQuery = new URLSearchParams();
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: HR_ME }));
   await page.route('**/healthz', (route) => route.fulfill({ json: { status: 'ok' } }));
+  // The P6-04 header bell polls notifications on every page.
+  await page.route('**/api/v1/notifications**', (route) =>
+    route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 1, openCount: 0 } }),
+  );
   await page.route('**/api/v1/manufacturers', (route) =>
     route.fulfill({
       json: {

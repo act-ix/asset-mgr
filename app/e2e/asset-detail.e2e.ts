@@ -96,6 +96,10 @@ async function mockApi(
   const state = { detail: baseDetail(), patches: [] as Record<string, unknown>[] };
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: me }));
   await page.route('**/healthz', (route) => route.fulfill({ json: { status: 'ok' } }));
+  // The P6-04 header bell polls notifications on every page.
+  await page.route('**/api/v1/notifications**', (route) =>
+    route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 1, openCount: 0 } }),
+  );
   await page.route('**/api/v1/schedules', (route) =>
     route.fulfill({ json: { items: [SCHEDULE] } }),
   );

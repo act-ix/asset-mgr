@@ -24,6 +24,8 @@ const CATALOG: Record<string, string> = {
   'attachment/limit-exceeded': 'This asset already has the maximum of 20 attachments.',
   'attachment/not-clean':
     'This file is not available yet — it is still being scanned or failed the virus scan.',
+  'notification/invalid-transition':
+    'This notification changed state elsewhere. The list has been refreshed.',
   'decommission/read-only': 'Decommissioned assets are read-only.',
   'internal/unexpected': 'Something went wrong on our side. Please try again.',
 };

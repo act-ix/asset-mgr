@@ -20,6 +20,10 @@ async function mockApi(page: Page): Promise<{ meCalls: () => number }> {
     return route.fulfill({ json: ME });
   });
   await page.route('**/healthz', (route) => route.fulfill({ json: { status: 'ok' } }));
+  // The P6-04 header bell polls notifications on every page.
+  await page.route('**/api/v1/notifications**', (route) =>
+    route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 1, openCount: 0 } }),
+  );
   return { meCalls: () => calls };
 }
 
@@ -30,7 +34,7 @@ test('warn at 55 min idle; "Stay signed in" calls /me and dismisses the modal', 
   const api = await mockApi(page);
 
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Asset Manager' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   const callsAfterLoad = api.meCalls();
   expect(callsAfterLoad).toBeGreaterThan(0);
 
@@ -58,7 +62,7 @@ test('ignoring the warning until 60 min redirects to the login page', async ({ p
   await mockApi(page);
 
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Asset Manager' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
 
   await page.clock.fastForward('56:00');
   await expect(page.getByRole('dialog')).toBeVisible();

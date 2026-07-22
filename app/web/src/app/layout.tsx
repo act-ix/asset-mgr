@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { useSessionUser } from '@/features/auth/session-provider';
+import { NotificationBell } from '@/features/notifications/notification-bell';
 import { apiPost } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
@@ -76,9 +77,15 @@ export function AppLayout() {
           )}
         </div>
       </aside>
-      <main className="min-w-0 flex-1 p-6">
-        <Outlet />
-      </main>
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Header (D§11.2): notification bell with open count (FR-130/143). */}
+        <header className="flex h-12 items-center justify-end border-b border-border-token bg-surface px-4">
+          <NotificationBell />
+        </header>
+        <main className="min-w-0 flex-1 p-6">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }
