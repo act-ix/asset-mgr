@@ -53,6 +53,51 @@ export interface ScheduleOption {
   archived: boolean;
 }
 
+export interface AssetPurchase {
+  price: string;
+  purchaseDate: string;
+  vendor: string;
+  poInvoiceNumber: string | null;
+  paymentMethod: string | null;
+  conditionAtPurchase: string;
+}
+
+export interface AssetWarranty {
+  warrantyType: string;
+  startDate: string | null;
+  endDate: string | null;
+  providerContact: string | null;
+  termsNotes: string | null;
+}
+
+export interface AssetDetail {
+  id: string;
+  assetTag: string;
+  category: AssetCategory;
+  manufacturer: { id: string; name: string };
+  manufacturerOther: string | null;
+  model: string;
+  modelNumber: string | null;
+  serialNumber: string;
+  physicalAssetTag: string | null;
+  status: AssetStatus;
+  currentCondition: string;
+  notes: string | null;
+  specs: Record<string, unknown>;
+  assignedTo: { id: string; fullName: string; primaryEmail: string } | null;
+  purchase: AssetPurchase | null;
+  warranty: AssetWarranty | null;
+  depreciationScheduleId: string | null;
+  computed: {
+    monthsElapsed: number | null;
+    lifecycleEndDate: string | null;
+    currentValue: string | null;
+    schedule: { name: string; source: 'ASSET' | 'CATEGORY' | 'GLOBAL'; lifeMonths: number };
+  };
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface BulkScheduleResult {
   applied: number;
   skippedDecommissioned: number;

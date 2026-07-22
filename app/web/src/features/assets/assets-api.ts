@@ -1,5 +1,6 @@
-import { apiGet, apiPost } from '@/lib/api';
+import { apiGet, apiPatch, apiPost } from '@/lib/api';
 import type {
+  AssetDetail,
   AssetListResponse,
   BulkScheduleResult,
   ManufacturerOption,
@@ -18,6 +19,18 @@ export async function fetchManufacturers(): Promise<ManufacturerOption[]> {
 export async function fetchSchedules(): Promise<ScheduleOption[]> {
   const res = await apiGet<{ items: ScheduleOption[] }>('/api/v1/schedules');
   return res.items;
+}
+
+export function fetchAssetDetail(id: string): Promise<AssetDetail> {
+  return apiGet<AssetDetail>(`/api/v1/assets/${id}`);
+}
+
+export function createAsset(body: unknown): Promise<AssetDetail> {
+  return apiPost<AssetDetail>('/api/v1/assets', body);
+}
+
+export function updateAsset(id: string, patch: unknown): Promise<AssetDetail> {
+  return apiPatch<AssetDetail>(`/api/v1/assets/${id}`, patch);
 }
 
 /** Bulk apply (scheduleId) or clear (null) — FR-112 #2. */

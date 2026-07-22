@@ -1,6 +1,7 @@
 import { createBrowserRouter, RouterProvider } from 'react-router';
 import { AppLayout } from './layout';
 import { RouteErrorBoundary } from './route-error-boundary';
+import { AssetFormPage } from '@/features/assets/asset-form-page';
 import { AssetListPage } from '@/features/assets/asset-list-page';
 import { DashboardPage } from '@/features/dashboard/dashboard-page';
 import { LoginPage } from '@/features/auth/login-page';
@@ -27,6 +28,12 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <DashboardPage />, errorElement: <RouteErrorBoundary /> },
       { path: 'assets', element: <AssetListPage />, errorElement: <RouteErrorBoundary /> },
+      { path: 'assets/new', element: <AssetFormPage />, errorElement: <RouteErrorBoundary /> },
+      {
+        path: 'assets/:id/edit',
+        element: <AssetFormPage />,
+        errorElement: <RouteErrorBoundary />,
+      },
     ],
   },
 ]);
