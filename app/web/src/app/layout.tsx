@@ -40,6 +40,9 @@ export function AppLayout() {
           <NavLink to="/assets" className={navLinkClass}>
             Assets
           </NavLink>
+          <NavLink to="/reports" className={navLinkClass}>
+            Reports
+          </NavLink>
         </nav>
         <div className="relative border-t border-border-token p-3">
           <button

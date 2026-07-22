@@ -7,6 +7,8 @@ import { AssetListPage } from '@/features/assets/asset-list-page';
 import { DashboardPage } from '@/features/dashboard/dashboard-page';
 import { LoginPage } from '@/features/auth/login-page';
 import { SessionProvider } from '@/features/auth/session-provider';
+import { ReportPage } from '@/features/reports/report-page';
+import { ReportsIndexPage } from '@/features/reports/reports-index-page';
 
 /**
  * Route table per D§11.1. Only the dashboard shell exists at scaffold time;
@@ -34,6 +36,12 @@ const router = createBrowserRouter([
       {
         path: 'assets/:id/edit',
         element: <AssetFormPage />,
+        errorElement: <RouteErrorBoundary />,
+      },
+      { path: 'reports', element: <ReportsIndexPage />, errorElement: <RouteErrorBoundary /> },
+      {
+        path: 'reports/:reportKey',
+        element: <ReportPage />,
         errorElement: <RouteErrorBoundary />,
       },
     ],

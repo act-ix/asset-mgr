@@ -81,7 +81,7 @@ async function mockApi(page: Page): Promise<{ lastListQuery: () => URLSearchPara
   );
   await page.route('**/api/v1/dashboard/summary', (route) => route.fulfill({ json: SUMMARY }));
   await page.route('**/api/v1/dashboard/charts', (route) => route.fulfill({ json: CHARTS }));
-  await page.route('**/api/v1/manufacturers', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/v1/manufacturers', (route) => route.fulfill({ json: { items: [] } }));
   await page.route('**/api/v1/schedules', (route) => route.fulfill({ json: { items: [] } }));
   await page.route('**/api/v1/assets?*', (route) => {
     lastQuery = new URL(route.request().url()).searchParams;
