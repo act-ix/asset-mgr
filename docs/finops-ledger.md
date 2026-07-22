@@ -280,7 +280,7 @@ Phase 3 reconciles almost exactly ($24 actual vs ~$23 estimated). The combined P
 
 | Task | Description | Est. days | Human-equiv cost | Agent wall-clock | Model(s) | Input tokens | Output tokens | Token cost | AWS cost delta | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| P6-01 | Notification schema + generation job | 2 | $3,200 | | | | | | | Planned | |
+| P6-01 | Notification schema + generation job | 2 | $3,200 | ~0.4 h | Fable 5 | ~0.6M | ~16k | ~$2.10 | $0 | Done | 2026-07-22. Migration: `notifications` per D§5.1 — event/interval/status CHECKs, ack actor+timestamp pair CHECK, cascade FK, and the FR-145 `UNIQUE(asset_id, event_type, interval_label)` as the dedupe mechanism (verified to empty + seeded DB). `NotificationGenerationJob` (D§10): daily 02:00 UTC cron, advisory-locked, one set-based INSERT…SELECT computing warranty events (`NONE` drops out via `end_date IS NULL`, decommissioned excluded) × lifecycle events (settings `lifecycle_months`, DEC-01) × configured `notification_intervals` (offsets mapped to the fixed D§5.1 label vocabulary; off-vocabulary skipped w/ warn) with `<= today` catch-up and `ON CONFLICT DO NOTHING`; `runAsOf(date)` for deterministic tests, RETURNING feeds the P6-02 digest. 7 unit + 6 integration tests: every interval boundary, twice-run identical counts (AC-03), missed-day, backdated full catch-up, AC-11 notification half closed, AC-12 lifecycle-setting shift, 23505 on direct duplicate |
 | P6-02 | SES digest email | 1.5 | $2,400 | | | | | | | Planned | |
 | P6-03 | Notification API + state machine | 1 | $1,600 | | | | | | | Planned | |
 | P6-04 | Notification UI | 1.5 | $2,400 | | | | | | | Planned | |

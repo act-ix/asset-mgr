@@ -78,7 +78,7 @@ This document provides the **inverse view** the other baselines do not: for ever
 |---|---|---|---|---|---|
 | AC-01 | FR-165, FR-166 | API | Integration/contract · P9-02 | — | Planned |
 | AC-02 | FR-111, FR-140, FR-141, FR-135 #6 | Integration + E2E | P9-02, P9-03 | — | Planned |
-| AC-03 | FR-141…FR-145 | Integration | P6-01 tests · P9-02 | — | Planned |
+| AC-03 | FR-141…FR-145 | Integration | P6-01 tests · P9-02 | P6-01 (2026-07-22): generation-side coverage (per-interval marks, twice-run identical counts, missed-day catch-up, DB-constraint dedupe) in `notification-generation.integration.ts`. Remaining: digest (P6-02), acknowledge/clear (P6-03) | Partial |
 | AC-04 | NFR-201 | E2E | P9-03 | — | Planned |
 | AC-05 | NFR-202 | Integration (clock) | P3-04 tests · P9-02 | P3-04 (2026-07-19): server-side 59/61-min integration tests. P3-05 (2026-07-19): `app/e2e/session-ux.e2e.ts` (browser clock: 55-min warning modal, "Stay signed in" extends via `/me`, 60-min timeout redirect, global 401 redirect) | Partial |
 | AC-06 | FR-176, FR-177 | E2E | P9-03 | — | Planned |
@@ -86,7 +86,7 @@ This document provides the **inverse view** the other baselines do not: for ever
 | AC-08 | CI-405, NFR-200, NFR-204 | Pipeline | P0-06/P9-04 run history | app-ci run 29600977241 (green, trivial PR #1) · run 29600976610 (red — gitleaks caught planted key, PR #2); ZAP/full evidence completes at P9-04 | Partial (P0-06 done 2026-07-17) |
 | AC-09 | CI-410 | Pipeline | P2-02 run history | infra-cd run 29626152708 skipped after failed app-ci run 29626116541 (gate job); green chain: app-ci 29626305355 → infra-cd 29626437529 (apply + smoke green) | Done (P2-02, 2026-07-17) |
 | AC-10 | INF-304/305, NFR-203/205 | Pipeline + Inspection | P9-05 plan tests + review | — | Planned |
-| AC-11 | FR-110, FR-141 | API + Integration | P4-04/P6-01 tests · P9-02 | P4-01 (2026-07-21): DB-level warranty-`NONE` CHECK (`core-schema.integration.ts`). P4-04 (2026-07-21): full API validation matrix (`assets.integration.ts`). Notification-skip half (FR-141) lands P6-01 | Partial |
+| AC-11 | FR-110, FR-141 | API + Integration | P4-04/P6-01 tests · P9-02 | P4-01 (2026-07-21): DB-level warranty-`NONE` CHECK (`core-schema.integration.ts`). P4-04 (2026-07-21): full API validation matrix (`assets.integration.ts`). P6-01 (2026-07-22): notification-skip half — `NONE` fixtures generate no warranty rows (`notification-generation.integration.ts`) | Done |
 | AC-12 | FR-180 #5, FR-111, FR-140, FR-155 | Integration | P8-05 tests · P9-02 | — | Planned |
 | AC-13 | FR-112, FR-111, FR-140, FR-155, FR-180 #7 | API + Integration | P4-09 tests · P9-02 (precedence matrix, bulk skip, archive guard, invariance) | P4-09 (2026-07-21): precedence matrix, bulk skip, archive guard, lifecycle invariance in `schedules.integration.ts`. Freeze invariance lands P8-02; notification invariance (FR-140) lands P6-01 | Partial |
 | AC-14 | FR-135 #4, FR-112, FR-111 | Integration | P7-03 tests · P9-02 (horizon values per parameter source; residual floor; subtotals) | — | Planned |
@@ -134,12 +134,12 @@ This document provides the **inverse view** the other baselines do not: for ever
 
 | Req | Method | AC | Owning suite / task | Test / evidence reference | Status |
 |---|---|---|---|---|---|
-| FR-140 | Integration | AC-12 | P6-01 (setting shifts dates) | — | Planned |
-| FR-141 | Integration | AC-11 | P6-01 (`None` + decommissioned excluded) | — | Planned |
-| FR-142 | Integration | AC-03 | P6-01 (intervals, twice-run, missed day) | — | Planned |
+| FR-140 | Integration | AC-12 | P6-01 (setting shifts dates) | P6-01 (2026-07-22): `app/test/integration/notification-generation.integration.ts` — lifecycle end always `purchase_date + lifecycle_months` from app_settings (DEC-01); changing 36→24 makes a previously-quiet asset generate the full catch-up set (AC-12 notification slice); 35/36/37-month purchase boundaries | Done (report-side AC-12 slice → P8-05) |
+| FR-141 | Integration | AC-11 | P6-01 (`None` + decommissioned excluded) | P6-01 (2026-07-22): same suite — warranty-`NONE` fixtures produce zero warranty rows across every scenario (AC-11 notification half, closing the P4 partial); decommissioned asset with long-expired warranty generates nothing | Done |
+| FR-142 | Integration | AC-03 | P6-01 (intervals, twice-run, missed day) | P6-01 (2026-07-22): same suite — fixture per interval boundary (mark exactly today, mark yesterday = missed-day catch-up, M3/M2/M1 stacks, fully-expired backdated entry gets all five at once, future-marked asset gets none); `notification_intervals` setting narrows generation ([1,0] → exactly 2 rows); off-vocabulary offsets skipped with warning (unit) | Done |
 | FR-143 | Integration | AC-03 | P6-02 (digest, opt-out) | — | Planned |
 | FR-144 | API | AC-03 | P6-03 (role rejection, actor/timestamp) | — | Planned |
-| FR-145 | Integration | AC-03 | P6-01 (constraint-level dedupe) | — | Planned |
+| FR-145 | Integration | AC-03 | P6-01 (constraint-level dedupe) | P6-01 (2026-07-22): same suite — job run twice over the full fixture set: second run inserts 0, total row count identical (AC-03 sentence); direct duplicate INSERT rejected 23505 by the UNIQUE constraint (DB-level, not app logic) | Done |
 
 ### 5.5 Decommissioning (FR-150…FR-156)
 

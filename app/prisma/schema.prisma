@@ -32,14 +32,15 @@ model User {
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
 
-  settingsUpdated AppSetting[]
-  auditEntries    AuditLog[]
-  assetsCreated   Asset[]      @relation("assetCreator")
-  assetsUpdated   Asset[]      @relation("assetUpdater")
-  schedulesCreated    DepreciationSchedule[]       @relation("scheduleCreator")
-  schedulesUpdated    DepreciationSchedule[]       @relation("scheduleUpdater")
-  categoryAssignments CategoryScheduleAssignment[]
-  attachmentsUploaded Attachment[]                 @relation("attachmentUploader")
+  settingsUpdated           AppSetting[]
+  auditEntries              AuditLog[]
+  assetsCreated             Asset[]                      @relation("assetCreator")
+  assetsUpdated             Asset[]                      @relation("assetUpdater")
+  schedulesCreated          DepreciationSchedule[]       @relation("scheduleCreator")
+  schedulesUpdated          DepreciationSchedule[]       @relation("scheduleUpdater")
+  categoryAssignments       CategoryScheduleAssignment[]
+  attachmentsUploaded       Attachment[]                 @relation("attachmentUploader")
+  notificationsAcknowledged Notification[]               @relation("notificationAcknowledger")
 
   @@unique([idp, idpSubject])
   @@map("users")
@@ -60,15 +61,15 @@ model AppSetting {
 // Append-only audit trail (NFR-206, D§5.1). The app role has SELECT/INSERT
 // only; UPDATE/DELETE are revoked in the migration.
 model AuditLog {
-  id         BigInt    @id @default(autoincrement())
-  actorId    String?   @map("actor_id") @db.Uuid
+  id         BigInt   @id @default(autoincrement())
+  actorId    String?  @map("actor_id") @db.Uuid
   action     String
-  entityType String    @map("entity_type")
-  entityId   String?   @map("entity_id") @db.Uuid
+  entityType String   @map("entity_type")
+  entityId   String?  @map("entity_id") @db.Uuid
   before     Json?
   after      Json?
-  sourceIp   String?   @map("source_ip") @db.Inet
-  occurredAt DateTime  @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  sourceIp   String?  @map("source_ip") @db.Inet
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
 
   actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
 
@@ -157,34 +158,35 @@ model CategoryScheduleAssignment {
 // Category/status/condition CHECKs, the DECOMMISSIONED-implies-unassigned
 // backstop (D§5.4), and GENERATED ALWAYS on asset_tag_seq are migration SQL.
 model Asset {
-  id                String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  assetTagSeq       BigInt   @default(autoincrement()) @map("asset_tag_seq") // renders as AST-000123
-  category          String
-  manufacturerId    String   @map("manufacturer_id") @db.Uuid
-  manufacturerOther String?  @map("manufacturer_other") // required iff manufacturer = 'Other'
-  model             String
-  modelNumber       String?  @map("model_number")
-  serialNumber      String   @unique @map("serial_number") // FR-101 DB-level uniqueness
-  physicalAssetTag  String?  @map("physical_asset_tag")
-  assignedTo        String?  @map("assigned_to") @db.Uuid
-  depreciationScheduleId String? @map("depreciation_schedule_id") @db.Uuid
-  status            String   @default("IN_STOCK")
-  currentCondition  String   @map("current_condition")
-  notes             String?
-  specs             Json     @default("{}") // category-specific fields (D§5.2)
-  createdBy         String   @map("created_by") @db.Uuid
-  updatedBy         String   @map("updated_by") @db.Uuid
-  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  id                     String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  assetTagSeq            BigInt   @default(autoincrement()) @map("asset_tag_seq") // renders as AST-000123
+  category               String
+  manufacturerId         String   @map("manufacturer_id") @db.Uuid
+  manufacturerOther      String?  @map("manufacturer_other") // required iff manufacturer = 'Other'
+  model                  String
+  modelNumber            String?  @map("model_number")
+  serialNumber           String   @unique @map("serial_number") // FR-101 DB-level uniqueness
+  physicalAssetTag       String?  @map("physical_asset_tag")
+  assignedTo             String?  @map("assigned_to") @db.Uuid
+  depreciationScheduleId String?  @map("depreciation_schedule_id") @db.Uuid
+  status                 String   @default("IN_STOCK")
+  currentCondition       String   @map("current_condition")
+  notes                  String?
+  specs                  Json     @default("{}") // category-specific fields (D§5.2)
+  createdBy              String   @map("created_by") @db.Uuid
+  updatedBy              String   @map("updated_by") @db.Uuid
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
 
-  manufacturer Manufacturer       @relation(fields: [manufacturerId], references: [id])
-  assignee     WorkspaceEmployee? @relation(fields: [assignedTo], references: [id])
+  manufacturer         Manufacturer          @relation(fields: [manufacturerId], references: [id])
+  assignee             WorkspaceEmployee?    @relation(fields: [assignedTo], references: [id])
   depreciationSchedule DepreciationSchedule? @relation(fields: [depreciationScheduleId], references: [id])
-  creator      User               @relation("assetCreator", fields: [createdBy], references: [id])
-  updater      User               @relation("assetUpdater", fields: [updatedBy], references: [id])
-  purchase     Purchase?
-  warranty     Warranty?
-  attachments  Attachment[]
+  creator              User                  @relation("assetCreator", fields: [createdBy], references: [id])
+  updater              User                  @relation("assetUpdater", fields: [updatedBy], references: [id])
+  purchase             Purchase?
+  warranty             Warranty?
+  attachments          Attachment[]
+  notifications        Notification[]
 
   @@index([category])
   @@index([status])
@@ -251,6 +253,32 @@ model Attachment {
   @@index([assetId])
   @@index([scanStatus])
   @@map("attachments")
+}
+
+// Notifications (P6-01, FR-140–145, D§5.1/§10). Rows are created only by
+// the daily generation job; the UNIQUE(asset_id, event_type, interval_label)
+// constraint — not application logic — is the FR-145 dedupe mechanism.
+// State machine OPEN → ACKNOWLEDGED → CLEARED (clear also allowed from
+// OPEN); enum-ish CHECKs live in the migration.
+model Notification {
+  id             String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  assetId        String    @map("asset_id") @db.Uuid
+  eventType      String    @map("event_type") // WARRANTY_EXPIRATION|LIFECYCLE_COMPLETION
+  intervalLabel  String    @map("interval_label") // M6|M3|M2|M1|AT_EXPIRATION
+  eventDate      DateTime  @map("event_date") @db.Date // warranty end / lifecycle end
+  status         String    @default("OPEN") // OPEN|ACKNOWLEDGED|CLEARED
+  acknowledgedBy String?   @map("acknowledged_by") @db.Uuid
+  acknowledgedAt DateTime? @map("acknowledged_at") @db.Timestamptz(6)
+  clearedAt      DateTime? @map("cleared_at") @db.Timestamptz(6)
+  emailSentAt    DateTime? @map("email_sent_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  asset        Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  acknowledger User? @relation("notificationAcknowledger", fields: [acknowledgedBy], references: [id])
+
+  @@unique([assetId, eventType, intervalLabel]) // FR-145 dedupe at the DB level
+  @@index([status])
+  @@map("notifications")
 }
 
 model Session {
