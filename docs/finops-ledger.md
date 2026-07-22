@@ -38,14 +38,14 @@ Variance: agent delivery cost (tokens + AWS) vs. human-labor baseline, with note
 
 ## Running totals
 
-| Metric | Baseline (all 77 tasks) | Actual to date (through Phase 4, 2026-07-21) |
+| Metric | Baseline (all 77 tasks) | Actual to date (through Phase 6, 2026-07-22) |
 |---|---|---|
-| Engineer-days | 126.5 | 55 baseline-days delivered (Phases 0–4) in ~22.8 h agent wall-clock (incl. cross-phase follow-up fixes) |
-| Human-equivalent cost | **$202,400** | $88,000 of baseline delivered |
-| Input tokens | — | Dashboard actuals (full-export reconciliation 2026-07-21): ~15.15 M cache-write + ~3.29 M fresh + ~332.8 M cache-read across all phases (07-16 → 07-22Z); pre-export 07-14…16 docs work additional (~1 M-scale, unreconciled) |
-| Output tokens | — | Dashboard actuals: ~2,238,000 across all phases (full-export reconciliation 2026-07-21) |
-| Agent token cost | — | **~$210 total, all dashboard actuals** (cross-phase reconciliation 2026-07-21): ~$6 prep + ~$114 Phases 0–2 + ~$2 P2 exit + ~$24 Phase 3 + ~$54 Phase-4 window + ~$10 pre-export docs work. Supersedes the old $66+$45+$24+$23+$54 ≈ $212 mixed booking (P0–2 double-count and truncated-export undercount nearly cancelled) |
-| AWS spend | — | ~$73/mo true dev run-rate (account total ≈ project); Fargate tag propagation fixed 2026-07-21 — tagged view converges from 07-22 |
+| Engineer-days | 126.5 | 69 baseline-days delivered (Phases 0–6) in ~27.1 h agent wall-clock (incl. cross-phase follow-up fixes) |
+| Human-equivalent cost | **$202,400** | $110,400 of baseline delivered |
+| Input tokens | — | Dashboard actuals through Phase 4 (full-export reconciliation 2026-07-21): ~15.15 M cache-write + ~3.29 M fresh + ~332.8 M cache-read; Phases 5–6 estimated ~6.0 M fresh+cache-write on top (reconciles with the Phase-7 export) |
+| Output tokens | — | ~2,238,000 dashboard actuals through Phase 4; Phases 5–6 estimated ~163,000 on top |
+| Agent token cost | — | **~$210 dashboard actuals through Phase 4** + Phase 5 est. ~$13 (likely $20–25) + Phase 6 est. ~$8 (likely $12–16) ≈ **~$235–250 projected**; Phases 5–6 reconcile with the Phase-7 export |
+| AWS spend | — | ~$74/mo dev run-rate; tagged CE view converged from 07-20 (post `propagate_tags` fix): $1.45/day steady |
 
 ## Phase cost reports
 
@@ -191,6 +191,28 @@ Phase 3 reconciles almost exactly ($24 actual vs ~$23 estimated). The combined P
 1. **Token reconciliation** — ships with the Phase 7 report from the stakeholder's next usage export (Phases 5+6 together).
 2. **Graphify re-evaluation** — due after Phase 6, before Phase 7 starts (unchanged).
 3. **SES identity** — Phase 6 (notifications) needs the SES sending identity/domain verified; this is a human-owned external item (AGENTS §10) — flagging ahead of Phase 6 kickoff.
+
+### Phase 6 Cost Report — 2026-07-22
+
+| Task | Human labor baseline | Input tokens (fresh + cache-write) | Output tokens | Token cost (incl. cache share) | AWS cost delta (monthly) |
+|---|---|---|---|---|---|
+| SES setup (pre-work) | — | ~250,000 | ~7,000 | ~$0.90 | $0 (Route 53 records; SES identity free) |
+| P6-01 | $3,200 | ~600,000 | ~16,000 | ~$2.10 | $0 |
+| P6-02 | $2,400 | ~350,000 | ~10,000 | ~$1.30 | $0 (sandbox sends within free tier) |
+| P6-03 | $1,600 | ~500,000 | ~13,000 | ~$1.70 | $0 |
+| P6-04 | $2,400 | ~500,000 | ~15,000 | ~$1.90 | $0 |
+| **PHASE TOTAL** | **$9,600** | **~2,200,000** | **~61,000** | **~$7.90** | **$0 (run-rate ≈ $74/mo unchanged)** |
+
+**Estimates only — reconciliation lands with the Phase 7 report (stakeholder decision 2026-07-21):** same method as Phase 5 (fresh + cache-write input, output ×2–2.5 for thinking-model reasoning, cache-read share folded in). Applying the Phase-4 correction factor, the true Phase-6 window cost likely lands around **$12–16**.
+
+**Variance (on estimates):** agent delivery cost ≈ **$8** (likely $12–16 actual) vs. a **$9,600** human-labor baseline (~0.1%) at ~1.7 h wall-clock vs. 6 estimated engineer-days. Phase highlights: the complete notification engine per D§10 — `notifications` table with the FR-145 dedupe as a DB UNIQUE constraint; daily advisory-locked generation job whose single set-based `INSERT … ON CONFLICT DO NOTHING` implements "first evaluation on or after the mark" with `<= today` catch-up (missed days and backdated assets generate exactly once, verified by the run-twice AC); SES digest phase selecting `email_sent_at IS NULL` (self-healing across crashes) with one digest per opted-in HR/App Admin and role-filtered opt-out; acknowledge/clear API with race-safe transitions guarded in the UPDATE and 409s on invalid moves; and the UI — header bell whose OPEN count updates without reload via shared query invalidation, landing-page panel with optimistic acknowledge/clear/bulk-clear, and the App Admin cleared-audit tab. SES pre-work (stakeholder-approved): `avroassets.com` domain identity with Easy DKIM + custom MAIL FROM via a new Terraform module in the bootstrap root, DKIM verified `SUCCESS`, live smoke sends to the SES simulator and the verified `act9llc@gmail.com` sandbox recipient. 13 new integration tests + 10 unit tests + 5 Playwright tests; full integration suite 118/118, e2e 31/31.
+
+**AWS actuals (CE, `Project = asset-mgr`):** tagged spend converged with the ECS `propagate_tags` change from the Phase-5 CR — 07-20 $1.45, 07-21 $1.45 (now fully ingested; the earlier $0.75 partial resolved), 07-22 $1.04 still ingesting. Run-rate holds at ≈ $74/mo; Phase 6 added only Route 53 record churn and sandbox SES sends (both $0). The account remains in the **SES sandbox** — production access (a human-owned console request) is required before real admin mailboxes can receive digests at launch; verified-recipient testing suffices for Phases 6–9.
+
+**Open stakeholder items exiting Phase 6:**
+1. **Graphify re-evaluation — due now** (scheduled "after Phase 6, before Phase 7 starts"): repo is at ~260 tracked files with the dashboard/reports UI churn still ahead; recommend keeping it deferred until the Phase 8 settings work unless token costs spike — your call before Phase 7 kicks off.
+2. **Token reconciliation** — Phases 5+6 reconcile together from your next usage export after Phase 7 (unchanged).
+3. **SES production access** — before launch (P10), request SES production access in the console so digest email can leave the sandbox; not needed for Phases 7–9.
 
 ## Scheduled re-evaluations
 
