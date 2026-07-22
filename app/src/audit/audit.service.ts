@@ -56,6 +56,12 @@ export function changedFields(
  */
 @Injectable()
 export class AuditService {
+  /** The request's session user from the interceptor's ALS context —
+   *  shared source for audit rows and created_by/updated_by columns. */
+  currentActorId(): string | undefined {
+    return auditContext.getStore()?.actorId;
+  }
+
   async record(client: PoolClient, entry: AuditEntry): Promise<void> {
     const ctx = auditContext.getStore() ?? {};
     const { before, after } =

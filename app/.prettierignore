@@ -3,6 +3,7 @@ generated/
 coverage/
 test-results/
 playwright-report/
+openapi.json
 node_modules/
 web/dist/
 web/node_modules/
