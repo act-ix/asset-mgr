@@ -9,6 +9,7 @@ import { ConfigModule } from './config/config.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { JobsModule } from './jobs/jobs.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { SessionModule } from './auth/session.module';
 import { ProblemDetailsFilter } from './common/errors/problem-details.filter';
 import { LatencyInterceptor } from './common/observability/latency.interceptor';
@@ -35,6 +36,7 @@ import { SchedulesModule } from './schedules/schedules.module';
     HealthModule,
     AssetsModule,
     AttachmentsModule,
+    NotificationsModule,
     ClientErrorsModule,
     ManufacturersModule,
     SchedulesModule,

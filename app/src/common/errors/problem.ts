@@ -22,6 +22,7 @@ export const PROBLEM_TYPES = {
   ATTACHMENT_TYPE_NOT_ALLOWED: 'attachment/type-not-allowed',
   ATTACHMENT_LIMIT_EXCEEDED: 'attachment/limit-exceeded',
   ATTACHMENT_NOT_CLEAN: 'attachment/not-clean',
+  NOTIFICATION_INVALID_TRANSITION: 'notification/invalid-transition',
   DECOMMISSION_READ_ONLY: 'decommission/read-only',
   INTERNAL: 'internal/unexpected',
 } as const;

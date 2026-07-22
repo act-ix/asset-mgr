@@ -145,6 +145,10 @@ describe('assets API ↔ OpenAPI contract (P4-04, D§6)', () => {
         '/api/v1/assets/{assetId}/attachments',
         '/api/v1/attachments/{id}/download-url',
         '/api/v1/attachments/{id}',
+        '/api/v1/notifications',
+        '/api/v1/notifications/{id}/acknowledge',
+        '/api/v1/notifications/{id}/clear',
+        '/api/v1/notifications/clear-acknowledged',
         '/api/v1/schedules',
         '/api/v1/schedules/{id}',
         '/api/v1/schedules/{id}/archive',
@@ -175,6 +179,16 @@ describe('assets API ↔ OpenAPI contract (P4-04, D§6)', () => {
     expect(Object.keys(doc.paths['/api/v1/attachments/{id}/download-url'].post.responses)).toEqual(
       expect.arrayContaining(['200', '401', '404', '409']),
     );
+    // FR-144: invalid state-machine transitions are a contractual 409;
+    // notifications are never deleted (cleared rows stay queryable).
+    expect(Object.keys(doc.paths['/api/v1/notifications/{id}/acknowledge'].post.responses)).toEqual(
+      expect.arrayContaining(['200', '401', '403', '404', '409']),
+    );
+    for (const [path, methods] of Object.entries(doc.paths)) {
+      if (path.startsWith('/api/v1/notifications')) {
+        expect(Object.keys(methods)).not.toContain('delete');
+      }
+    }
   });
 
   it('the documented query whitelist matches runtime acceptance/rejection (D§6.1)', async () => {

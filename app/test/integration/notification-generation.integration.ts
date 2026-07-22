@@ -142,9 +142,12 @@ describe('notification generation (P6-01, D§10)', () => {
 
   afterAll(async () => {
     await prisma.query(`DELETE FROM assets WHERE serial_number LIKE $1`, [`${RUN}%`]);
+    // Restore the migration-seeded defaults touched by the settings tests
+    // (lifecycle_months is seed data other suites assert on — never delete).
     await prisma.query(
-      `DELETE FROM app_settings WHERE key IN ('lifecycle_months','notification_intervals')`,
+      `UPDATE app_settings SET value = '36'::jsonb WHERE key = 'lifecycle_months'`,
     );
+    await prisma.query(`DELETE FROM app_settings WHERE key = 'notification_intervals'`);
     await prisma.query(
       `DELETE FROM audit_log WHERE actor_id IN (SELECT id FROM users WHERE idp_subject LIKE $1)`,
       [`${RUN}%`],
@@ -282,7 +285,10 @@ describe('notification generation (P6-01, D§10)', () => {
       'M3',
       'M6',
     ]);
-    await prisma.query(`DELETE FROM app_settings WHERE key = 'lifecycle_months'`);
+    // Restore the seeded default (other suites assert on this row).
+    await prisma.query(
+      `UPDATE app_settings SET value = '36'::jsonb WHERE key = 'lifecycle_months'`,
+    );
   });
 
   it('notification_intervals setting narrows generation (FR-180 #5)', async () => {

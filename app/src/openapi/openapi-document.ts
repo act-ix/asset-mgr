@@ -12,6 +12,11 @@ import {
   createAttachmentSchema,
 } from '../attachments/attachment-dtos';
 import {
+  clearAcknowledgedResponseSchema,
+  notificationListResponseSchema,
+  notificationSchema,
+} from '../notifications/notification-dtos';
+import {
   assignCategorySchema,
   bulkScheduleSchema,
   createScheduleSchema,
@@ -287,6 +292,80 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           'x-roles': ['HR_ADMIN', 'APP_ADMIN'],
         },
       },
+      '/api/v1/notifications': {
+        get: {
+          operationId: 'listNotifications',
+          summary:
+            'Notifications with asset context (FR-144, D§10); default = OPEN + ACKNOWLEDGED; status=CLEARED is the App Admin audit view',
+          parameters: [
+            {
+              name: 'status',
+              in: 'query',
+              required: false,
+              schema: { type: 'string', enum: ['OPEN', 'ACKNOWLEDGED', 'CLEARED'] },
+            },
+            { name: 'page', in: 'query', required: false, schema: { type: 'integer', minimum: 1 } },
+            {
+              name: 'pageSize',
+              in: 'query',
+              required: false,
+              schema: { type: 'integer', minimum: 1, maximum: 200 },
+            },
+          ],
+          responses: {
+            '200': { description: 'Notification page + OPEN count', ...json('NotificationList') },
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('status=CLEARED without App Admin (FR-144)'),
+          },
+          'x-roles': ['VIEW_ONLY', 'HR_ADMIN', 'APP_ADMIN'],
+        },
+      },
+      '/api/v1/notifications/{id}/acknowledge': {
+        post: {
+          operationId: 'acknowledgeNotification',
+          summary: 'OPEN → ACKNOWLEDGED, recording actor + timestamp (FR-144)',
+          parameters: [uuidParam],
+          responses: {
+            '200': { description: 'Acknowledged notification', ...json('Notification') },
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('View Only cannot acknowledge (FR-144/165)'),
+            '404': problemResponse('Unknown notification'),
+            '409': problemResponse(
+              'Not OPEN — invalid transition (notification/invalid-transition)',
+            ),
+          },
+          'x-roles': ['HR_ADMIN', 'APP_ADMIN'],
+        },
+      },
+      '/api/v1/notifications/{id}/clear': {
+        post: {
+          operationId: 'clearNotification',
+          summary: 'OPEN or ACKNOWLEDGED → CLEARED (D§10 state machine)',
+          parameters: [uuidParam],
+          responses: {
+            '200': { description: 'Cleared notification', ...json('Notification') },
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('View Only cannot clear (FR-144/165)'),
+            '404': problemResponse('Unknown notification'),
+            '409': problemResponse(
+              'Already CLEARED — invalid transition (notification/invalid-transition)',
+            ),
+          },
+          'x-roles': ['HR_ADMIN', 'APP_ADMIN'],
+        },
+      },
+      '/api/v1/notifications/clear-acknowledged': {
+        post: {
+          operationId: 'clearAcknowledgedNotifications',
+          summary: 'Bulk clear of every ACKNOWLEDGED notification (FR-144); idempotent',
+          responses: {
+            '200': { description: 'Count cleared', ...json('ClearAcknowledgedResult') },
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('View Only cannot clear (FR-144/165)'),
+          },
+          'x-roles': ['HR_ADMIN', 'APP_ADMIN'],
+        },
+      },
       '/api/v1/schedules': {
         get: {
           operationId: 'listSchedules',
@@ -432,6 +511,9 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           },
           required: ['items'],
         },
+        Notification: toOutputSchema(notificationSchema),
+        NotificationList: toOutputSchema(notificationListResponseSchema),
+        ClearAcknowledgedResult: toOutputSchema(clearAcknowledgedResponseSchema),
         ScheduleList: {
           type: 'object',
           properties: {
