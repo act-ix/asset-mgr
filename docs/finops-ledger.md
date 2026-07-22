@@ -38,14 +38,14 @@ Variance: agent delivery cost (tokens + AWS) vs. human-labor baseline, with note
 
 ## Running totals
 
-| Metric | Baseline (all 77 tasks) | Actual to date (through Phase 3, 2026-07-19) |
+| Metric | Baseline (all 77 tasks) | Actual to date (through Phase 4, 2026-07-21) |
 |---|---|---|
-| Engineer-days | 126.5 | 37 baseline-days delivered (Phases 0–3) in ~16.2 h agent wall-clock |
-| Human-equivalent cost | **$202,400** | $59,200 of baseline delivered |
-| Input tokens | — | Phase-0 window: ~5.75 M cache-write + ~1.21 M fresh + ~124.1 M cache-read (dashboard actuals); Phases 1–3 estimates: ~8.3 M fresh + cache (reconciliation pending) |
-| Output tokens | — | Phase-0 window: ~919,000 (dashboard actuals); Phases 1–3 estimates: ~407,000 (reconciliation pending) |
-| Agent token cost | — | ~$66 Phase-0 window (dashboard) + ~$45 Phase 1 + ~$24 Phase 2 + ~$23 Phase 3 (estimates) ≈ **~$158 total** |
-| AWS spend | — | ~$67/mo dev run-rate (full dev env live); CE project-tagged actuals began landing 2026-07-19 ($0.87 that day); pre-07-19 backfill still propagating |
+| Engineer-days | 126.5 | 55 baseline-days delivered (Phases 0–4) in ~22.8 h agent wall-clock (incl. cross-phase follow-up fixes) |
+| Human-equivalent cost | **$202,400** | $88,000 of baseline delivered |
+| Input tokens | — | Phase-0 window: ~5.75 M cache-write + ~1.21 M fresh + ~124.1 M cache-read (dashboard actuals); Phases 1–4 estimates: ~16 M fresh + cache (reconciliation pending) |
+| Output tokens | — | Phase-0 window: ~919,000 (dashboard actuals); Phases 1–4 estimates: ~629,000 (reconciliation pending) |
+| Agent token cost | — | ~$66 Phase-0 window (dashboard) + ~$45 Phase 1 + ~$24 Phase 2 + ~$23 Phase 3 + ~$28 Phase 4 + ~$8 follow-up fixes (estimates) ≈ **~$194 total** |
+| AWS spend | — | ~$73/mo true dev run-rate (account total ≈ project; tagged view shows ~$44/mo until Fargate tag propagation is fixed — see Phase 4 report) |
 
 ## Phase cost reports
 
@@ -130,6 +130,30 @@ Variance: agent delivery cost (tokens + AWS) vs. human-labor baseline, with note
 1. **Google OIDC credentials — delivered (2026-07-19).** Stakeholder created the Google Cloud project and OAuth client. Values enter the system via the setup wizard / Identity Providers settings (Phase 8) or can be seeded into `asset-mgr/dev/oidc-google` + `app_settings` for interim dev login testing — no repo/TF storage.
 2. **Microsoft Entra client** — not yet created; needed before Microsoft login can be exercised in dev. Tenant ID is wizard/settings input (no longer a deployment blocker); guest-account policy decision remains external.
 3. **CE backfill** — confirm pre-07-19 tagged costs appear, then the Phase 4 report reconciles the dev run-rate against actuals.
+
+### Phase 4 Cost Report — 2026-07-21
+
+| Task | Human labor baseline | Input tokens (fresh) | Output tokens | Token cost (incl. cache share) | AWS cost delta (monthly) |
+|---|---|---|---|---|---|
+| P4-01 | $2,400 | ~800,000 | ~22,000 | ~$2.70 | $0 |
+| P4-02 | $1,600 | ~500,000 | ~15,000 | ~$1.90 | $0 |
+| P4-03 | $1,600 | ~300,000 | ~9,000 | ~$1.10 | $0 |
+| P4-04 | $4,800 | ~1,500,000 | ~45,000 | ~$5.50 | $0 |
+| P4-05 | $3,200 | ~600,000 | ~18,000 | ~$2.20 | $0 |
+| P4-06 | $4,000 | ~900,000 | ~28,000 | ~$3.40 | $0 |
+| P4-07 | $4,000 | ~1,100,000 | ~30,000 | ~$3.90 | $0 |
+| P4-08 | $3,200 | ~700,000 | ~20,000 | ~$2.60 | $0 |
+| P4-09 | $4,000 | ~1,300,000 | ~35,000 | ~$4.60 | $0 |
+| **PHASE TOTAL** | **$28,800** | **~7,700,000** | **~222,000** | **~$27.90** | **$0 (no new AWS resources)** |
+
+**Variance:** agent delivery cost ≈ **$28** (estimate; cache-read share included per the Phase-0 method fix) vs. a **$28,800** human-labor baseline (~0.1%) at ~5.2 h wall-clock vs. 18 estimated engineer-days. The same working day also absorbed ~1.4 h / ~$8 of cross-phase follow-up fixes recorded in their own rows (P2-03 schema-engine TLS trust, P3-02 session-regenerate loss + live Google-login config ops) — the full 2026-07-21 window is ~6.6 h / ~$36. **Stakeholder action: reconcile against the Cursor usage dashboard** for the Phase-4 window (2026-07-21) and correct rows if needed. Phase highlights: complete asset domain — core schema with DB-level invariants, manufacturer seed + API, strict zod spec unions, full asset CRUD API with FR-105 state machine and OpenAPI-from-zod contract tests, D§5.3 depreciation SQL with exact-arithmetic TS parity (500-case property table), depreciation schedules with D§5.5 resolution, and the asset list/form/detail UI slice (20 Playwright specs total).
+
+**AWS run-rate reconciliation (first with real tagged actuals):** `Project = asset-mgr` tagged costs report **~$1.45/day** (07-19, 07-20), but the account total is **~$2.42/day ≈ $73/mo**, and effectively all account spend is this project. The ~$0.97/day gap is untagged usage: **Fargate task compute (~$0.60/day) does not inherit the service's tags** (ECS `propagate_tags` not set — candidate one-line fix in the ECS module, needs a change request since it's outside any open task), VPC charges ~$0.36/day (public IPv4 + flow logs), Route 53 and Cost Explorer API pennies. True run-rate ≈ **$73/mo**, within ~10% of the ~$67/mo Phase-1 estimate (delta ≈ public-IPv4 charges introduced by AWS pricing, CE API calls). Pre-07-19 cost backfill never materialized amounts (tag activation applies going forward only) — historical spend stays estimated.
+
+**Open stakeholder items exiting Phase 4:**
+1. **ECS task-tag propagation** — approve a small change request to set `propagate_tags = "SERVICE"` on the ECS service (infra/modules/ecs) so Fargate compute lands under the project tag; until then, treat account total as project cost.
+2. **Token reconciliation** — dashboard actuals for the 2026-07-21 window (Phase 4 + follow-up fixes).
+3. **Graphify re-evaluation** stays scheduled for after Phase 6 (stakeholder decision 2026-07-21, recorded below).
 
 ## Scheduled re-evaluations
 
