@@ -13,6 +13,25 @@ import {
 } from '../attachments/attachment-dtos';
 import { dashboardChartsSchema, dashboardSummarySchema } from '../dashboard/dashboard-dtos';
 import {
+  ageReportQuerySchema,
+  ageReportSchema,
+  assignmentReportQuerySchema,
+  assignmentReportSchema,
+  decommissionReportQuerySchema,
+  decommissionReportSchema,
+  depreciationReportQuerySchema,
+  depreciationReportSchema,
+  depreciationScheduleTableSchema,
+  inventoryReportQuerySchema,
+  inventoryReportSchema,
+  lifecycleReportQuerySchema,
+  lifecycleReportSchema,
+  valueReportQuerySchema,
+  valueReportSchema,
+  warrantyReportQuerySchema,
+  warrantyReportSchema,
+} from '../reports/report-dtos';
+import {
   clearAcknowledgedResponseSchema,
   notificationListResponseSchema,
   notificationSchema,
@@ -391,6 +410,140 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           'x-roles': ['HR_ADMIN', 'APP_ADMIN'],
         },
       },
+      '/api/v1/reports/inventory': {
+        get: {
+          operationId: 'inventoryReport',
+          summary: 'Asset inventory report — all fields, current status (FR-135 #1)',
+          parameters: queryParams(inventoryReportQuerySchema),
+          responses: {
+            '200': { description: 'Inventory rows (or text/csv)', ...json('InventoryReport') },
+            '400': problemResponse('Unknown or invalid query parameter (D§6.1)'),
+            '401': problemResponse('Not signed in'),
+          },
+          'x-roles': ['VIEW_ONLY', 'HR_ADMIN', 'APP_ADMIN'],
+        },
+      },
+      '/api/v1/reports/value': {
+        get: {
+          operationId: 'valueReport',
+          summary: 'Asset value report with per-category and grand totals (FR-135 #2)',
+          parameters: queryParams(valueReportQuerySchema),
+          responses: {
+            '200': { description: 'Value rows + totals (or text/csv)', ...json('ValueReport') },
+            '400': problemResponse('Unknown or invalid query parameter (D§6.1)'),
+            '401': problemResponse('Not signed in'),
+          },
+          'x-roles': ['VIEW_ONLY', 'HR_ADMIN', 'APP_ADMIN'],
+        },
+      },
+      '/api/v1/reports/age': {
+        get: {
+          operationId: 'ageReport',
+          summary: 'Average device age per category and overall (FR-135 #3)',
+          parameters: queryParams(ageReportQuerySchema),
+          responses: {
+            '200': { description: 'Age averages (or text/csv)', ...json('AgeReport') },
+            '400': problemResponse('Unknown or invalid query parameter (D§6.1)'),
+            '401': problemResponse('Not signed in'),
+          },
+          'x-roles': ['VIEW_ONLY', 'HR_ADMIN', 'APP_ADMIN'],
+        },
+      },
+      '/api/v1/reports/depreciation': {
+        get: {
+          operationId: 'depreciationReport',
+          summary:
+            'Depreciation report: effective schedule per row + projected values at +3/6/12/18/24/36 months, per-category subtotals and grand totals (FR-135 #4, FR-112, AC-14)',
+          parameters: queryParams(depreciationReportQuerySchema),
+          responses: {
+            '200': {
+              description: 'Depreciation rows + horizon totals (or text/csv)',
+              ...json('DepreciationReport'),
+            },
+            '400': problemResponse('Unknown or invalid query parameter (D§6.1)'),
+            '401': problemResponse('Not signed in'),
+          },
+          'x-roles': ['VIEW_ONLY', 'HR_ADMIN', 'APP_ADMIN'],
+        },
+      },
+      '/api/v1/reports/depreciation/schedule/{assetId}': {
+        get: {
+          operationId: 'depreciationScheduleTable',
+          summary: 'Per-asset monthly depreciation table, months 0…L (FR-135 #4)',
+          parameters: [
+            {
+              name: 'assetId',
+              in: 'path',
+              required: true,
+              schema: { type: 'string', format: 'uuid' },
+            },
+          ],
+          responses: {
+            '200': { description: 'Monthly value table', ...json('DepreciationScheduleTable') },
+            '401': problemResponse('Not signed in'),
+            '404': problemResponse('Unknown or decommissioned asset'),
+          },
+          'x-roles': ['VIEW_ONLY', 'HR_ADMIN', 'APP_ADMIN'],
+        },
+      },
+      '/api/v1/reports/warranty': {
+        get: {
+          operationId: 'warrantyReport',
+          summary:
+            'Warranty status buckets (expired/30/60/90/180); None-type assets listed separately (FR-135 #5)',
+          parameters: queryParams(warrantyReportQuerySchema),
+          responses: {
+            '200': { description: 'Warranty rows (or text/csv)', ...json('WarrantyReport') },
+            '400': problemResponse('Unknown or invalid query parameter (D§6.1)'),
+            '401': problemResponse('Not signed in'),
+          },
+          'x-roles': ['VIEW_ONLY', 'HR_ADMIN', 'APP_ADMIN'],
+        },
+      },
+      '/api/v1/reports/lifecycle': {
+        get: {
+          operationId: 'lifecycleReport',
+          summary:
+            'Devices past or approaching the configured lifecycle duration (FR-135 #6, FR-140)',
+          parameters: queryParams(lifecycleReportQuerySchema),
+          responses: {
+            '200': { description: 'Lifecycle rows (or text/csv)', ...json('LifecycleReport') },
+            '400': problemResponse('Unknown or invalid query parameter (D§6.1)'),
+            '401': problemResponse('Not signed in'),
+          },
+          'x-roles': ['VIEW_ONLY', 'HR_ADMIN', 'APP_ADMIN'],
+        },
+      },
+      '/api/v1/reports/assignment': {
+        get: {
+          operationId: 'assignmentReport',
+          summary: 'Assets by assigned employee (FR-135 #7)',
+          parameters: queryParams(assignmentReportQuerySchema),
+          responses: {
+            '200': { description: 'Assignment rows (or text/csv)', ...json('AssignmentReport') },
+            '400': problemResponse('Unknown or invalid query parameter (D§6.1)'),
+            '401': problemResponse('Not signed in'),
+          },
+          'x-roles': ['VIEW_ONLY', 'HR_ADMIN', 'APP_ADMIN'],
+        },
+      },
+      '/api/v1/reports/decommission': {
+        get: {
+          operationId: 'decommissionReport',
+          summary:
+            'Sold gain/loss vs. frozen book value, disposed book value + cost, write-off losses (FR-135 #8, FR-155/156); buyer contact omitted for View Only in JSON and CSV (NFR-207, D§14a)',
+          parameters: queryParams(decommissionReportQuerySchema),
+          responses: {
+            '200': {
+              description: 'Decommission rows (or text/csv)',
+              ...json('DecommissionReport'),
+            },
+            '400': problemResponse('Unknown or invalid query parameter (D§6.1)'),
+            '401': problemResponse('Not signed in'),
+          },
+          'x-roles': ['VIEW_ONLY', 'HR_ADMIN', 'APP_ADMIN'],
+        },
+      },
       '/api/v1/schedules': {
         get: {
           operationId: 'listSchedules',
@@ -538,6 +691,15 @@ export function buildOpenApiDocument(): Record<string, unknown> {
         },
         DashboardSummary: toOutputSchema(dashboardSummarySchema),
         DashboardCharts: toOutputSchema(dashboardChartsSchema),
+        InventoryReport: toOutputSchema(inventoryReportSchema),
+        ValueReport: toOutputSchema(valueReportSchema),
+        AgeReport: toOutputSchema(ageReportSchema),
+        DepreciationReport: toOutputSchema(depreciationReportSchema),
+        DepreciationScheduleTable: toOutputSchema(depreciationScheduleTableSchema),
+        WarrantyReport: toOutputSchema(warrantyReportSchema),
+        LifecycleReport: toOutputSchema(lifecycleReportSchema),
+        AssignmentReport: toOutputSchema(assignmentReportSchema),
+        DecommissionReport: toOutputSchema(decommissionReportSchema),
         Notification: toOutputSchema(notificationSchema),
         NotificationList: toOutputSchema(notificationListResponseSchema),
         ClearAcknowledgedResult: toOutputSchema(clearAcknowledgedResponseSchema),

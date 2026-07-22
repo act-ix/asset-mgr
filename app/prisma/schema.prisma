@@ -41,6 +41,7 @@ model User {
   categoryAssignments       CategoryScheduleAssignment[]
   attachmentsUploaded       Attachment[]                 @relation("attachmentUploader")
   notificationsAcknowledged Notification[]               @relation("notificationAcknowledger")
+  decommissionsPerformed    Decommission[]               @relation("decommissionPerformer")
 
   @@unique([idp, idpSubject])
   @@map("users")
@@ -187,6 +188,7 @@ model Asset {
   warranty             Warranty?
   attachments          Attachment[]
   notifications        Notification[]
+  decommission         Decommission?
 
   @@index([category])
   @@index([status])
@@ -279,6 +281,54 @@ model Notification {
   @@unique([assetId, eventType, intervalLabel]) // FR-145 dedupe at the DB level
   @@index([status])
   @@map("notifications")
+}
+
+// D§5.1 decommissions — one record per decommissioned asset (FR-150–156).
+// Schema pulled forward from P8-01 into P7-03 (stakeholder-approved
+// 2026-07-22) so the FR-135 #8 report ships in Phase 7. Conditional
+// branch CHECKs live in the migration SQL; the P8-01 workflow adds zod
+// validation on top. `book_value_at_decommission` is frozen per FR-155.
+model Decommission {
+  id                       String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  assetId                  String    @unique @map("asset_id") @db.Uuid
+  decommissionType         String    @map("decommission_type") // SOLD|DISPOSED|WRITTEN_OFF
+  decommissionDate         DateTime  @map("decommission_date") @db.Date
+  bookValueAtDecommission  Decimal   @map("book_value_at_decommission") @db.Decimal(12, 2)
+  conditionAtDecommission  String?   @map("condition_at_decommission")
+  // SOLD (FR-152) — buyer contact columns are personal data (NFR-207)
+  buyerName                String?   @map("buyer_name")
+  buyerEmail               String?   @map("buyer_email") @db.Citext
+  buyerPhone               String?   @map("buyer_phone")
+  buyerAddress             String?   @map("buyer_address")
+  salePrice                Decimal?  @map("sale_price") @db.Decimal(12, 2)
+  saleDate                 DateTime? @map("sale_date") @db.Date
+  salesTransactionNumber   String?   @map("sales_transaction_number")
+  partsIncluded            String[]  @map("parts_included")
+  partsIncludedOther       String?   @map("parts_included_other")
+  // DISPOSED (FR-153)
+  disposalCompany          String?   @map("disposal_company")
+  disposalCompanyContact   String?   @map("disposal_company_contact")
+  disposalCost             Decimal?  @map("disposal_cost") @db.Decimal(12, 2)
+  disposalDate             DateTime? @map("disposal_date") @db.Date
+  dataDestruction          String?   @map("data_destruction")
+  destructionCertReceived  Boolean?  @map("destruction_certificate_received")
+  disposalInvoiceNumber    String?   @map("disposal_invoice_number")
+  // WRITTEN_OFF (FR-156)
+  writeoffDate             DateTime? @map("writeoff_date") @db.Date
+  writeoffCircumstances    String?   @map("writeoff_circumstances")
+  incidentReportRef        String?   @map("incident_report_ref")
+  remoteWipePerformed      Boolean?  @map("remote_wipe_performed")
+
+  notes       String?
+  archived    Boolean  @default(false)
+  performedBy String   @map("performed_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  asset     Asset @relation(fields: [assetId], references: [id])
+  performer User  @relation("decommissionPerformer", fields: [performedBy], references: [id])
+
+  @@map("decommissions")
 }
 
 model Session {

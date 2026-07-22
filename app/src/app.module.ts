@@ -18,6 +18,7 @@ import { TraceMiddleware } from './common/tracing/trace.middleware';
 import { HealthModule } from './health/health.module';
 import { ManufacturersModule } from './manufacturers/manufacturers.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { ReportsModule } from './reports/reports.module';
 import { SchedulesModule } from './schedules/schedules.module';
 
 @Module({
@@ -39,6 +40,7 @@ import { SchedulesModule } from './schedules/schedules.module';
     AttachmentsModule,
     NotificationsModule,
     DashboardModule,
+    ReportsModule,
     ClientErrorsModule,
     ManufacturersModule,
     SchedulesModule,
