@@ -95,6 +95,18 @@ module "attachments" {
   name_prefix = "asset-mgr-prod"
 }
 
+module "clamav" {
+  source = "../../modules/lambda-clamav"
+
+  name_prefix = "asset-mgr-prod"
+  bucket_id   = module.attachments.bucket_name
+  bucket_arn  = module.attachments.bucket_arn
+  kms_key_arn = module.attachments.kms_key_arn
+  # Bootstrap posture until P10-02 launch: repo + role only, no function —
+  # pin the tag when the prod image is pushed at launch.
+  image_tag = ""
+}
+
 module "ecs" {
   source = "../../modules/ecs"
 

@@ -29,6 +29,12 @@ variable "app_image_tag" {
   default     = "p1-07-placeholder"
 }
 
+variable "scanner_image_tag" {
+  description = "ClamAV scanner image tag (P5-02). Pinned here at create time only — weekly definition rebuilds update the function code directly (scanner-image.yml) and Terraform ignores image_uri drift. Empty = repo/role only, no function (bootstrap before the first image push)."
+  type        = string
+  default     = ""
+}
+
 module "network" {
   source = "../../modules/network"
 
@@ -86,6 +92,16 @@ module "attachments" {
   source = "../../modules/attachments-bucket"
 
   name_prefix = "asset-mgr-dev"
+}
+
+module "clamav" {
+  source = "../../modules/lambda-clamav"
+
+  name_prefix = "asset-mgr-dev"
+  bucket_id   = module.attachments.bucket_name
+  bucket_arn  = module.attachments.bucket_arn
+  kms_key_arn = module.attachments.kms_key_arn
+  image_tag   = var.scanner_image_tag
 }
 
 module "ecs" {

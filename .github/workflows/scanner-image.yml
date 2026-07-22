@@ -1,0 +1,95 @@
+# ClamAV scanner image build (P5-02, FR-123/NFR-224, D§17). The image bakes
+# in virus definitions, so the weekly cron is the definitions-refresh
+# mechanism: rebuild, push an immutable tag, point the dev function at it
+# via update-function-code (Terraform ignores image_uri drift by design —
+# infra/modules/lambda-clamav). Code changes to lambda/clamav-scanner/**
+# rebuild on merge through the same path.
+#
+# Dev-scoped until P10-02: the prod function is created at launch, when the
+# weekly ZAP active scan lands in this workflow too (D§17.1). Auth is
+# OIDC -> STS via gha-app-push (CI-412) — no AWS keys anywhere.
+name: scanner-image
+
+on:
+  schedule:
+    - cron: '0 6 * * 1' # weekly definitions refresh (NFR-224), Mondays 06:00 UTC
+  push:
+    branches: [main]
+    paths: ['lambda/clamav-scanner/**', '.github/workflows/scanner-image.yml']
+  workflow_dispatch: {}
+
+concurrency:
+  group: scanner-image
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  ECR_REPO: 104322895649.dkr.ecr.us-east-1.amazonaws.com/asset-mgr-dev-clamav-scanner
+  FUNCTION_NAME: asset-mgr-dev-clamav-scanner
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: lambda/clamav-scanner/package-lock.json
+      - name: Unit tests + typecheck
+        working-directory: lambda/clamav-scanner
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+  build-push-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [test]
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write # OIDC token for STS
+    steps:
+      - uses: actions/checkout@v7
+      - name: Assume gha-app-push via OIDC
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::104322895649:role/gha-app-push
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Compute image tag
+        id: meta
+        # Immutable per-run tag: defs-<date>-<sha7>-<run>. Weekly rebuilds of
+        # unchanged code still produce distinct tags (fresh definitions).
+        run: echo "tag=defs-$(date -u +%Y%m%d)-${GITHUB_SHA::7}-${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+      - name: Build image (freshclam pulls current definitions)
+        working-directory: lambda/clamav-scanner
+        run: docker build -t "${ECR_REPO}:${{ steps.meta.outputs.tag }}" .
+      - name: Smoke-test definitions against EICAR
+        # The baked-in database must actually flag the standard test file
+        # before this image can become the scanner (FR-123).
+        run: |
+          printf 'X5O!P%%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*' > /tmp/eicar.txt
+          docker run --rm --entrypoint clamscan -v /tmp/eicar.txt:/scan/eicar.txt \
+            "${ECR_REPO}:${{ steps.meta.outputs.tag }}" --no-summary /scan/eicar.txt && exit 1 || test $? -eq 1
+      - name: Push to ECR
+        run: |
+          aws ecr get-login-password --region "$AWS_REGION" \
+            | docker login --username AWS --password-stdin "${ECR_REPO%%/*}"
+          docker push "${ECR_REPO}:${{ steps.meta.outputs.tag }}"
+      - name: Point the scanner function at the new image
+        run: |
+          if aws lambda get-function --function-name "$FUNCTION_NAME" >/dev/null 2>&1; then
+            aws lambda update-function-code --function-name "$FUNCTION_NAME" \
+              --image-uri "${ECR_REPO}:${{ steps.meta.outputs.tag }}"
+            aws lambda wait function-updated --function-name "$FUNCTION_NAME"
+            echo "scanner updated to ${{ steps.meta.outputs.tag }}"
+          else
+            echo "::notice::function $FUNCTION_NAME not created yet — pin scanner_image_tag=\"${{ steps.meta.outputs.tag }}\" in infra/envs/dev/main.tf (bootstrap step, P5-02)"
+          fi

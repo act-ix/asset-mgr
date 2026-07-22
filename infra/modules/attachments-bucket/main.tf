@@ -51,7 +51,7 @@ resource "aws_kms_alias" "attachments" {
 
 resource "aws_s3_bucket" "this" {
   #checkov:skip=CKV_AWS_144:Cross-region replication out of INF-307 scope (single-region deployment, DEC posture)
-  #checkov:skip=CKV2_AWS_62:Event notifications land with the ClamAV scan pipeline (P7), not here
+  #checkov:skip=CKV2_AWS_62:Event notification lives in the lambda-clamav module (P5-02) — checkov can't see it cross-module
   #checkov:skip=CKV_AWS_18:Server access logging not in INF-307 spec; object-level auditing via app audit log (FR-181)
   bucket = local.bucket_name
 }

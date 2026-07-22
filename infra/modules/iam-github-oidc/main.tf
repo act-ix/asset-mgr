@@ -156,6 +156,21 @@ data "aws_iam_policy_document" "app_push" {
   }
 
   statement {
+    # Weekly ClamAV definitions rebuild (P5-02, NFR-224): the scanner-image
+    # workflow pushes a fresh image and points the scanner function at it.
+    # Code update only — configuration/creation stays Terraform-owned.
+    sid = "ScannerCodeUpdate"
+    actions = [
+      "lambda:UpdateFunctionCode",
+      "lambda:GetFunction",
+    ]
+    # name_prefix is project-level ("asset-mgr"); the wildcard covers the
+    # per-env function names (asset-mgr-dev-, asset-mgr-prod-…), matching
+    # the EcrPush statement's scoping approach.
+    resources = ["arn:aws:lambda:${local.region}:${local.account_id}:function:${var.name_prefix}-*-clamav-scanner"]
+  }
+
+  statement {
     sid     = "PassTaskRolesOnly"
     actions = ["iam:PassRole"]
     resources = [
