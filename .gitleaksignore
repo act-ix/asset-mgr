@@ -1,6 +1,11 @@
-# False positive: jest mock fixture `s3_key: 'attachments/x/pending'` in the
-# P5-03 unit test tripped the generic-api-key entropy rule (the value is a
-# fake S3 object key, not a credential). Pinned to the exact historical
-# commit fingerprint — nothing else is excluded. Stakeholder-approved
-# 2026-07-22 per AGENTS §9 (scanner exceptions require human sign-off).
+# False positives only — each entry pins one exact historical fingerprint;
+# nothing else is excluded. Stakeholder-approved 2026-07-22 per AGENTS §9
+# (scanner exceptions require human sign-off).
+#
+# 1) P5-03 unit-test mock: a fake S3 object path literal in the sweep-job
+#    spec matched generic-api-key on entropy. Not a credential.
 123114ee0f7b24f70d62fee8a561bc7d6c1ee301:app/src/jobs/scan-sweep.job.spec.ts:generic-api-key:47
+#
+# 2) The first version of this file quoted that fixture literal verbatim in
+#    its comment, which matched the same rule in that commit's history.
+0dd6f1b7e684d893df3ae81aaba20bc697c5cbef:.gitleaksignore:generic-api-key:1
