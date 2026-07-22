@@ -136,17 +136,32 @@ describe('assets API ↔ OpenAPI contract (P4-04, D§6)', () => {
     expect(artifact).toEqual(buildOpenApiDocument());
   });
 
-  it('declares every asset route with its methods and status codes', () => {
+  it('declares every asset and schedule route with its methods and status codes', () => {
     expect(Object.keys(doc.paths)).toEqual(
-      expect.arrayContaining(['/api/v1/assets', '/api/v1/assets/{id}']),
+      expect.arrayContaining([
+        '/api/v1/assets',
+        '/api/v1/assets/{id}',
+        '/api/v1/assets/bulk/schedule',
+        '/api/v1/schedules',
+        '/api/v1/schedules/{id}',
+        '/api/v1/schedules/{id}/archive',
+        '/api/v1/settings/category-schedules/{category}',
+      ]),
     );
     expect(Object.keys(doc.paths['/api/v1/assets'])).toEqual(['get', 'post']);
     expect(Object.keys(doc.paths['/api/v1/assets/{id}'])).toEqual(['get', 'patch']);
-    // No DELETE anywhere (FR-100: assets never hard-delete).
-    for (const methods of Object.values(doc.paths)) {
-      expect(Object.keys(methods)).not.toContain('delete');
+    // No DELETE on asset or schedule resources (FR-100 never hard-deletes
+    // assets; FR-112 #6 archives schedules). The category-schedules DELETE
+    // clears an assignment — the schedule itself survives.
+    for (const [path, methods] of Object.entries(doc.paths)) {
+      if (path.startsWith('/api/v1/assets') || path.startsWith('/api/v1/schedules')) {
+        expect(Object.keys(methods)).not.toContain('delete');
+      }
     }
     expect(Object.keys(doc.paths['/api/v1/assets'].post.responses)).toEqual(
+      expect.arrayContaining(['201', '400', '401', '403', '409']),
+    );
+    expect(Object.keys(doc.paths['/api/v1/schedules'].post.responses)).toEqual(
       expect.arrayContaining(['201', '400', '401', '403', '409']),
     );
   });

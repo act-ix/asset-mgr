@@ -36,6 +36,9 @@ model User {
   auditEntries    AuditLog[]
   assetsCreated   Asset[]      @relation("assetCreator")
   assetsUpdated   Asset[]      @relation("assetUpdater")
+  schedulesCreated    DepreciationSchedule[]       @relation("scheduleCreator")
+  schedulesUpdated    DepreciationSchedule[]       @relation("scheduleUpdater")
+  categoryAssignments CategoryScheduleAssignment[]
 
   @@unique([idp, idpSubject])
   @@map("users")
@@ -112,6 +115,44 @@ model Manufacturer {
   @@map("manufacturers")
 }
 
+// Depreciation schedules as assignable valuation objects (P4-09, FR-112,
+// D§5.1 v1.3). Residual bounds and method CHECKs live in the migration.
+model DepreciationSchedule {
+  id               String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name             String   @unique
+  description      String?
+  method           String   @default("STRAIGHT_LINE")
+  usefulLifeMonths Int      @map("useful_life_months")
+  residualType     String   @map("residual_type") // 'FIXED_USD' | 'PERCENT'
+  residualValue    Decimal  @map("residual_value") @db.Decimal(12, 2)
+  archived         Boolean  @default(false)
+  createdBy        String   @map("created_by") @db.Uuid
+  updatedBy        String   @map("updated_by") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  creator             User                         @relation("scheduleCreator", fields: [createdBy], references: [id])
+  updater             User                         @relation("scheduleUpdater", fields: [updatedBy], references: [id])
+  categoryAssignments CategoryScheduleAssignment[]
+  assets              Asset[]
+
+  @@map("depreciation_schedules")
+}
+
+// One schedule per category (FR-112 #2): category PK makes replacement an
+// upsert; row absent = category on global defaults.
+model CategoryScheduleAssignment {
+  category   String   @id
+  scheduleId String   @map("schedule_id") @db.Uuid
+  assignedBy String   @map("assigned_by") @db.Uuid
+  assignedAt DateTime @default(now()) @map("assigned_at") @db.Timestamptz(6)
+
+  schedule DepreciationSchedule @relation(fields: [scheduleId], references: [id])
+  assigner User                 @relation(fields: [assignedBy], references: [id])
+
+  @@map("category_schedule_assignments")
+}
+
 // Category/status/condition CHECKs, the DECOMMISSIONED-implies-unassigned
 // backstop (D§5.4), and GENERATED ALWAYS on asset_tag_seq are migration SQL.
 model Asset {
@@ -125,6 +166,7 @@ model Asset {
   serialNumber      String   @unique @map("serial_number") // FR-101 DB-level uniqueness
   physicalAssetTag  String?  @map("physical_asset_tag")
   assignedTo        String?  @map("assigned_to") @db.Uuid
+  depreciationScheduleId String? @map("depreciation_schedule_id") @db.Uuid
   status            String   @default("IN_STOCK")
   currentCondition  String   @map("current_condition")
   notes             String?
@@ -136,6 +178,7 @@ model Asset {
 
   manufacturer Manufacturer       @relation(fields: [manufacturerId], references: [id])
   assignee     WorkspaceEmployee? @relation(fields: [assignedTo], references: [id])
+  depreciationSchedule DepreciationSchedule? @relation(fields: [depreciationScheduleId], references: [id])
   creator      User               @relation("assetCreator", fields: [createdBy], references: [id])
   updater      User               @relation("assetUpdater", fields: [updatedBy], references: [id])
   purchase     Purchase?
@@ -144,6 +187,7 @@ model Asset {
   @@index([category])
   @@index([status])
   @@index([assignedTo])
+  @@index([depreciationScheduleId])
   @@map("assets")
 }
 

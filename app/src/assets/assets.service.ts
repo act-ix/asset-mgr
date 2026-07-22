@@ -10,6 +10,12 @@ import {
   ListAssetsQuery,
   UpdateAssetBody,
 } from './asset-dtos';
+import {
+  depreciationSql,
+  effectiveScheduleJoinSql,
+  lifecycleEndSql,
+  monthsElapsedSql,
+} from '../depreciation/depreciation-sql';
 import { SPEC_SCHEMAS, SpecCategory } from './spec-schemas';
 
 /** Render the identity sequence as the human-readable tag (FR-101). */
@@ -69,22 +75,61 @@ interface AssetRow {
   warranty_end: string | null;
   provider_contact: string | null;
   terms_notes: string | null;
+  depreciation_schedule_id: string | null;
+  months_elapsed: number | null;
+  current_value: string | null;
+  lifecycle_end: string | null;
+  eff_life_months: number;
+  eff_schedule_name: string;
+  eff_schedule_source: 'ASSET' | 'CATEGORY' | 'GLOBAL';
 }
+
+// Global valuation fallbacks (FR-180 #5, DEC-01/02): read live from
+// app_settings inside the query — never hard-coded (the literal defaults
+// below only cover a missing seed row).
+const GLOBAL_LIFE_SQL = `COALESCE((SELECT (value #>> '{}')::int FROM app_settings
+  WHERE key = 'lifecycle_months'), 36)`;
+const GLOBAL_RESIDUAL_SQL = `COALESCE((SELECT (value #>> '{}')::numeric FROM app_settings
+  WHERE key = 'residual_value'), 0)`;
+
+const DEPRECIATION_REFS = {
+  price: 'p.price',
+  residualUsd: 'eff.residual_usd',
+  lifeMonths: 'eff.life_months',
+  computeDate: 'CURRENT_DATE',
+  purchaseDate: 'p.purchase_date',
+};
 
 const DETAIL_SELECT = `
   SELECT a.id, a.asset_tag_seq, a.category, a.manufacturer_id, m.name AS manufacturer_name,
          a.manufacturer_other, a.model, a.model_number, a.serial_number, a.physical_asset_tag,
          a.assigned_to, e.full_name AS assignee_name, e.primary_email AS assignee_email,
          a.status, a.current_condition, a.notes, a.specs, a.created_at, a.updated_at,
+         a.depreciation_schedule_id,
          p.price::text AS price, p.purchase_date::text AS purchase_date, p.vendor,
          p.po_invoice_number, p.payment_method, p.condition_at_purchase,
          w.warranty_type, w.start_date::text AS warranty_start, w.end_date::text AS warranty_end,
-         w.provider_contact, w.terms_notes
+         w.provider_contact, w.terms_notes,
+         ${monthsElapsedSql({ computeDate: 'CURRENT_DATE', purchaseDate: 'p.purchase_date' })}::int
+           AS months_elapsed,
+         ROUND(${depreciationSql(DEPRECIATION_REFS)}, 2)::text AS current_value,
+         ${lifecycleEndSql({ purchaseDate: 'p.purchase_date', lifecycleMonths: GLOBAL_LIFE_SQL })}::text
+           AS lifecycle_end,
+         eff.life_months AS eff_life_months,
+         eff.schedule_name AS eff_schedule_name,
+         eff.schedule_source AS eff_schedule_source
   FROM assets a
   JOIN manufacturers m ON m.id = a.manufacturer_id
   LEFT JOIN workspace_employees e ON e.id = a.assigned_to
   LEFT JOIN purchases p ON p.asset_id = a.id
-  LEFT JOIN warranties w ON w.asset_id = a.id`;
+  LEFT JOIN warranties w ON w.asset_id = a.id
+  ${effectiveScheduleJoinSql({
+    scheduleFk: 'a.depreciation_schedule_id',
+    category: 'a.category',
+    price: 'p.price',
+    globalLifeMonths: GLOBAL_LIFE_SQL,
+    globalResidual: GLOBAL_RESIDUAL_SQL,
+  })}`;
 
 function toDetail(row: AssetRow): AssetDetail {
   return {
@@ -123,6 +168,17 @@ function toDetail(row: AssetRow): AssetDetail {
           termsNotes: row.terms_notes,
         }
       : null,
+    depreciationScheduleId: row.depreciation_schedule_id,
+    computed: {
+      monthsElapsed: row.months_elapsed,
+      lifecycleEndDate: row.lifecycle_end,
+      currentValue: row.current_value,
+      schedule: {
+        name: row.eff_schedule_name,
+        source: row.eff_schedule_source,
+        lifeMonths: row.eff_life_months,
+      },
+    },
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
   };
@@ -283,6 +339,25 @@ export class AssetsService {
     return { manufacturerOther: null }; // free-text only meaningful with 'Other'
   }
 
+  private async checkSchedule(client: PoolClient, scheduleId: string): Promise<void> {
+    const res = await client.query(`SELECT archived FROM depreciation_schedules WHERE id = $1`, [
+      scheduleId,
+    ]);
+    if (res.rowCount === 0) {
+      throw validationProblem([
+        { field: 'depreciationScheduleId', message: 'unknown depreciation schedule' },
+      ]);
+    }
+    if ((res.rows[0] as { archived: boolean }).archived) {
+      throw new AppProblem(
+        PROBLEM_TYPES.SCHEDULE_ARCHIVED,
+        'Schedule is archived',
+        HttpStatus.CONFLICT,
+        'archived schedules cannot receive new assignments (FR-112 #6)',
+      );
+    }
+  }
+
   private async checkAssignee(client: PoolClient, employeeId: string): Promise<void> {
     const res = await client.query(`SELECT active FROM workspace_employees WHERE id = $1`, [
       employeeId,
@@ -438,6 +513,11 @@ export class AssetsService {
         const other = await this.checkManufacturerForUpdate(client, before, patch, category);
 
         if (patch.assignedTo) await this.checkAssignee(client, patch.assignedTo);
+        // Single-asset schedule assignment (FR-112 #2, P4-09): new
+        // references must target an existing, non-archived schedule.
+        if (patch.depreciationScheduleId) {
+          await this.checkSchedule(client, patch.depreciationScheduleId);
+        }
         const { status, assignedTo } = this.resolveStatusAndAssignee(before, patch);
 
         await client.query(
@@ -446,7 +526,8 @@ export class AssetsService {
              model = COALESCE($5, model), model_number = $6, serial_number = COALESCE($7, serial_number),
              physical_asset_tag = $8, assigned_to = $9, status = $10,
              current_condition = COALESCE($11, current_condition), notes = $12,
-             specs = COALESCE($13, specs), updated_by = $14, updated_at = NOW()
+             specs = COALESCE($13, specs), depreciation_schedule_id = $14,
+             updated_by = $15, updated_at = NOW()
            WHERE id = $1`,
           [
             id,
@@ -462,6 +543,9 @@ export class AssetsService {
             patch.currentCondition ?? null,
             patch.notes === undefined ? before.notes : patch.notes,
             patch.specs === undefined ? null : JSON.stringify(patch.specs),
+            patch.depreciationScheduleId === undefined
+              ? before.depreciationScheduleId
+              : patch.depreciationScheduleId,
             this.actorId(),
           ],
         );

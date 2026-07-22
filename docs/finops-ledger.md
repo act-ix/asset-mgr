@@ -202,7 +202,7 @@ Variance: agent delivery cost (tokens + AWS) vs. human-labor baseline, with note
 | P4-06 | Asset list UI | 2.5 | $4,000 | | | | | | | Planned | |
 | P4-07 | Asset form UI | 2.5 | $4,000 | | | | | | | Planned | |
 | P4-08 | Asset detail page | 2 | $3,200 | | | | | | | Planned | |
-| P4-09 | Depreciation schedule schema + API + resolution | 2.5 | $4,000 | | | | | | | Planned | |
+| P4-09 | Depreciation schedule schema + API + resolution | 2.5 | $4,000 | ~0.9 h | Fable 5 | ~1.3M | ~35k | ~$4.60 | $0 | Done | 2026-07-21. Migration: `depreciation_schedules` (method/life/residual CHECKs mirroring FR-112 bounds) + `category_schedule_assignments` (category PK = one-per-category) + `assets.depreciation_schedule_id`. API: schedule CRUD + archive (blocked while referenced), category assign/clear, bulk apply (skips decommissioned, all-or-nothing on unknown IDs), asset PATCH accepts `depreciationScheduleId` (archived rejected). D§5.5 resolution join (asset → category → global, percent residuals per asset price) wired into the asset detail `computed` block; DEC-07 lifecycle stays on global settings. OpenAPI regenerated (7 new paths). 16 integration tests incl. precedence walk checked against the P4-05 TS mirror |
 
 ### Phase 5 — Attachments
 

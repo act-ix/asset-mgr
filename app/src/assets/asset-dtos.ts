@@ -139,6 +139,9 @@ export const updateAssetSchema = z
     serialNumber: z.string().trim().min(1).max(100).optional(),
     physicalAssetTag: z.string().max(100).nullable().optional(),
     assignedTo: z.uuid().nullable().optional(),
+    /** Asset-level schedule override (FR-112 #2, P4-09); null clears to
+     *  category/global resolution (D§5.5). */
+    depreciationScheduleId: z.uuid().nullable().optional(),
     status: z.enum(WRITABLE_STATUSES).optional(),
     currentCondition: z.enum(CONDITIONS).optional(),
     notes: z.string().max(5000).nullable().optional(),
@@ -270,6 +273,22 @@ export const assetDetailSchema = z
         termsNotes: z.string().nullable(),
       })
       .nullable(),
+    depreciationScheduleId: z.uuid().nullable(),
+    /** Query-time computed values (FR-111, D§5.3/5.5) — never stored. */
+    computed: z
+      .object({
+        monthsElapsed: z.number().int().nullable(),
+        lifecycleEndDate: isoDate.nullable(),
+        currentValue: z.string().nullable(),
+        schedule: z
+          .object({
+            name: z.string(),
+            source: z.enum(['ASSET', 'CATEGORY', 'GLOBAL']),
+            lifeMonths: z.number().int(),
+          })
+          .strict(),
+      })
+      .strict(),
     createdAt: z.string(),
     updatedAt: z.string(),
   })

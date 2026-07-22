@@ -59,3 +59,41 @@ export const residualUsdSql = (refs: {
  *  `lifecycle_months` setting — never a schedule's useful life. */
 export const lifecycleEndSql = (refs: { purchaseDate: string; lifecycleMonths: string }): string =>
   `(${refs.purchaseDate} + make_interval(months => ${refs.lifecycleMonths}))::date`;
+
+/**
+ * The D§5.5 effective-schedule resolution join (P4-09, FR-112 #3):
+ * asset schedule → category schedule → global defaults, verbatim from the
+ * design apart from identifier binding. Exposes `eff.life_months`,
+ * `eff.residual_usd` (percent residuals converted against the asset's own
+ * price), `eff.schedule_name`, `eff.schedule_source`. Archived schedules
+ * still resolve for rows that reference them (defensive property, D§5.5).
+ */
+export const effectiveScheduleJoinSql = (refs: {
+  /** Asset-level override FK, e.g. `a.depreciation_schedule_id`. */
+  scheduleFk: string;
+  /** Asset category column, e.g. `a.category`. */
+  category: string;
+  /** NUMERIC purchase price, e.g. `p.price`. */
+  price: string;
+  /** Global lifecycle_months placeholder, e.g. `$2::int` (FR-180 #5). */
+  globalLifeMonths: string;
+  /** Global residual_value placeholder, e.g. `$3::numeric` (FR-180 #5). */
+  globalResidual: string;
+}): string => `
+  LEFT JOIN depreciation_schedules ds_asset
+         ON ds_asset.id = ${refs.scheduleFk}
+  LEFT JOIN category_schedule_assignments csa ON csa.category = ${refs.category}
+  LEFT JOIN depreciation_schedules ds_cat ON ds_cat.id = csa.schedule_id
+  CROSS JOIN LATERAL (
+    SELECT
+      COALESCE(ds_asset.useful_life_months, ds_cat.useful_life_months, ${refs.globalLifeMonths}) AS life_months,
+      CASE COALESCE(ds_asset.residual_type, ds_cat.residual_type, 'FIXED_USD')
+        WHEN 'PERCENT' THEN ${refs.price} *
+          COALESCE(ds_asset.residual_value, ds_cat.residual_value, 0) / 100
+        ELSE COALESCE(ds_asset.residual_value, ds_cat.residual_value, ${refs.globalResidual})
+      END AS residual_usd,
+      COALESCE(ds_asset.name, ds_cat.name, 'Global default') AS schedule_name,
+      CASE WHEN ds_asset.id IS NOT NULL THEN 'ASSET'
+           WHEN ds_cat.id   IS NOT NULL THEN 'CATEGORY'
+           ELSE 'GLOBAL' END AS schedule_source
+  ) eff`;

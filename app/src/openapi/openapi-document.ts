@@ -6,6 +6,13 @@ import {
   listAssetsQuerySchema,
   updateAssetSchema,
 } from '../assets/asset-dtos';
+import {
+  assignCategorySchema,
+  bulkScheduleSchema,
+  createScheduleSchema,
+  scheduleResponseSchema,
+  updateScheduleSchema,
+} from '../schedules/schedule-dtos';
 
 /**
  * OpenAPI 3.1 document (D§6, P4-04). Generated from the *same* zod schemas
@@ -75,6 +82,13 @@ const uuidParam = {
   in: 'path',
   required: true,
   schema: { type: 'string', format: 'uuid' },
+} as const;
+
+const categoryParam = {
+  name: 'category',
+  in: 'path',
+  required: true,
+  schema: { type: 'string', enum: ['SMARTPHONE', 'TABLET', 'LAPTOP', 'DESKTOP'] },
 } as const;
 
 export function buildOpenApiDocument(): Record<string, unknown> {
@@ -153,6 +167,156 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           'x-roles': ['HR_ADMIN', 'APP_ADMIN'],
         },
       },
+      '/api/v1/assets/bulk/schedule': {
+        post: {
+          operationId: 'bulkScheduleAssets',
+          summary:
+            'Apply or clear (scheduleId: null) a depreciation schedule on many assets (FR-112 #2)',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/BulkSchedule' } },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Per-asset outcomes; decommissioned assets are skipped',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/BulkScheduleResult' },
+                },
+              },
+            },
+            '400': problemResponse('Unknown asset ID or invalid body (nothing applied)'),
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('Role not permitted (View Only)'),
+            '409': problemResponse('Archived schedule (schedule/archived)'),
+          },
+          'x-roles': ['HR_ADMIN', 'APP_ADMIN'],
+        },
+      },
+      '/api/v1/schedules': {
+        get: {
+          operationId: 'listSchedules',
+          summary: 'All depreciation schedules with usage (FR-112, D§6.2)',
+          responses: {
+            '200': { description: 'Schedules', ...json('ScheduleList') },
+            '401': problemResponse('Not signed in'),
+          },
+          'x-roles': ['VIEW_ONLY', 'HR_ADMIN', 'APP_ADMIN'],
+        },
+        post: {
+          operationId: 'createSchedule',
+          summary: 'Create a depreciation schedule (FR-112 #1)',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/CreateSchedule' } },
+            },
+          },
+          responses: {
+            '201': { description: 'Created schedule', ...json('Schedule') },
+            '400': problemResponse('Validation failure (life/residual bounds)'),
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('App Admin only (FR-165)'),
+            '409': problemResponse('Duplicate name (schedule/duplicate-name)'),
+          },
+          'x-roles': ['APP_ADMIN'],
+        },
+      },
+      '/api/v1/schedules/{id}': {
+        get: {
+          operationId: 'getSchedule',
+          summary: 'One schedule with usage',
+          parameters: [uuidParam],
+          responses: {
+            '200': { description: 'Schedule', ...json('Schedule') },
+            '401': problemResponse('Not signed in'),
+            '404': problemResponse('Unknown schedule'),
+          },
+          'x-roles': ['VIEW_ONLY', 'HR_ADMIN', 'APP_ADMIN'],
+        },
+        patch: {
+          operationId: 'updateSchedule',
+          summary: 'Edit a schedule; existing asset values recompute on next read (FR-112 #4)',
+          parameters: [uuidParam],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/UpdateSchedule' } },
+            },
+          },
+          responses: {
+            '200': { description: 'Updated schedule', ...json('Schedule') },
+            '400': problemResponse('Validation failure'),
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('App Admin only (FR-165)'),
+            '404': problemResponse('Unknown schedule'),
+            '409': problemResponse('Duplicate name (schedule/duplicate-name)'),
+          },
+          'x-roles': ['APP_ADMIN'],
+        },
+      },
+      '/api/v1/schedules/{id}/archive': {
+        post: {
+          operationId: 'archiveSchedule',
+          summary:
+            'Archive a schedule; blocked while assets or categories reference it (FR-112 #6)',
+          parameters: [uuidParam],
+          responses: {
+            '200': { description: 'Archived schedule', ...json('Schedule') },
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('App Admin only (FR-165)'),
+            '404': problemResponse('Unknown schedule'),
+            '409': problemResponse('Still assigned (schedule/in-use)'),
+          },
+          'x-roles': ['APP_ADMIN'],
+        },
+      },
+      '/api/v1/settings/category-schedules/{category}': {
+        get: {
+          operationId: 'getCategorySchedule',
+          summary: 'Current schedule assignment for a category, null when on global defaults',
+          parameters: [categoryParam],
+          responses: {
+            '200': { description: 'Assignment or null' },
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('App Admin only (FR-165)'),
+          },
+          'x-roles': ['APP_ADMIN'],
+        },
+        put: {
+          operationId: 'assignCategorySchedule',
+          summary: 'Assign (replace) the schedule for a category — one per category (FR-112 #2)',
+          parameters: [categoryParam],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/AssignCategory' } },
+            },
+          },
+          responses: {
+            '200': { description: 'Assigned' },
+            '400': problemResponse('Unknown schedule'),
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('App Admin only (FR-165)'),
+            '409': problemResponse('Archived schedule (schedule/archived)'),
+          },
+          'x-roles': ['APP_ADMIN'],
+        },
+        delete: {
+          operationId: 'clearCategorySchedule',
+          summary: 'Return a category to global defaults (FR-180 #5)',
+          parameters: [categoryParam],
+          responses: {
+            '200': { description: 'Cleared' },
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('App Admin only (FR-165)'),
+            '404': problemResponse('No assignment to clear'),
+          },
+          'x-roles': ['APP_ADMIN'],
+        },
+      },
     },
     components: {
       schemas: {
@@ -161,6 +325,37 @@ export function buildOpenApiDocument(): Record<string, unknown> {
         UpdateAsset: toSchema(updateAssetSchema),
         AssetDetail: toOutputSchema(assetDetailSchema),
         AssetListResponse: toOutputSchema(assetListResponseSchema),
+        CreateSchedule: toSchema(createScheduleSchema),
+        UpdateSchedule: toSchema(updateScheduleSchema),
+        AssignCategory: toSchema(assignCategorySchema),
+        BulkSchedule: toSchema(bulkScheduleSchema),
+        Schedule: toOutputSchema(scheduleResponseSchema),
+        ScheduleList: {
+          type: 'object',
+          properties: {
+            items: { type: 'array', items: { $ref: '#/components/schemas/Schedule' } },
+          },
+          required: ['items'],
+        },
+        BulkScheduleResult: {
+          type: 'object',
+          properties: {
+            applied: { type: 'integer' },
+            skippedDecommissioned: { type: 'integer' },
+            results: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  assetId: { type: 'string', format: 'uuid' },
+                  outcome: { type: 'string', enum: ['APPLIED', 'SKIPPED_DECOMMISSIONED'] },
+                },
+                required: ['assetId', 'outcome'],
+              },
+            },
+          },
+          required: ['applied', 'skippedDecommissioned', 'results'],
+        },
       },
     },
   };

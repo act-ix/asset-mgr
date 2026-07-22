@@ -15,6 +15,7 @@ import { TraceMiddleware } from './common/tracing/trace.middleware';
 import { HealthModule } from './health/health.module';
 import { ManufacturersModule } from './manufacturers/manufacturers.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { SchedulesModule } from './schedules/schedules.module';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { PrismaModule } from './prisma/prisma.module';
     AssetsModule,
     ClientErrorsModule,
     ManufacturersModule,
+    SchedulesModule,
   ],
   providers: [
     // Global error contract + request observability (P0-07, NFR-215/225/226).
