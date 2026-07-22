@@ -32,7 +32,7 @@ variable "app_image_tag" {
 variable "scanner_image_tag" {
   description = "ClamAV scanner image tag (P5-02). Pinned here at create time only — weekly definition rebuilds update the function code directly (scanner-image.yml) and Terraform ignores image_uri drift. Empty = repo/role only, no function (bootstrap before the first image push)."
   type        = string
-  default     = ""
+  default     = "defs-20260722-53f6df4-2"
 }
 
 module "network" {
