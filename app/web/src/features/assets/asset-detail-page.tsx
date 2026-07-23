@@ -5,6 +5,7 @@ import { AssetStatusBadge, StatusBadge, dateSeverity } from '@/components/status
 import { ApiError } from '@/lib/api';
 import { messageForProblem } from '@/lib/error-catalog';
 import { useSessionUser } from '@/features/auth/session-provider';
+import { DecommissionRecordCard } from '@/features/decommission/decommission-record-card';
 import { fetchAssetDetail, fetchSchedules, updateAsset } from './assets-api';
 import { AttachmentsPanel } from './attachments-panel';
 import { SPEC_FIELDS } from './spec-fields';
@@ -92,14 +93,30 @@ export function AssetDetailPage() {
         </div>
         <AssetStatusBadge status={a.status} />
         {mutable && (
-          <Link
-            to={`/assets/${a.id}/edit`}
-            className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-white dark:text-slate-900"
-          >
-            Edit
-          </Link>
+          <>
+            <Link
+              to={`/assets/${a.id}/decommission`}
+              className="rounded-md border border-border-token px-4 py-2 text-sm font-medium text-text hover:bg-surface-raised"
+            >
+              {a.status === 'LOST_STOLEN' ? 'Write off…' : 'Decommission…'}
+            </Link>
+            <Link
+              to={`/assets/${a.id}/edit`}
+              className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-white dark:text-slate-900"
+            >
+              Edit
+            </Link>
+          </>
         )}
       </div>
+
+      {decommissioned && (
+        <div className="lg:col-span-2">
+          <Card title="Decommission record">
+            <DecommissionRecordCard assetId={a.id} />
+          </Card>
+        </div>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Details">

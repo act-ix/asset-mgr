@@ -79,7 +79,16 @@ interface UploadState {
  * enforces — the button state is UX, not authz); delete is confirm-guarded
  * and HR/App Admin only (canEdit).
  */
-export function AttachmentsPanel({ assetId, canEdit }: { assetId: string; canEdit: boolean }) {
+export function AttachmentsPanel({
+  assetId,
+  canEdit,
+  context = 'ASSET',
+}: {
+  assetId: string;
+  canEdit: boolean;
+  /** DECOMMISSION marks receipts/certificates from the P8-02 workflow. */
+  context?: 'ASSET' | 'DECOMMISSION';
+}) {
   const queryClient = useQueryClient();
   const [view, setView] = useState<'list' | 'grid'>('list');
   const [uploads, setUploads] = useState<UploadState[]>([]);
@@ -110,6 +119,7 @@ export function AttachmentsPanel({ assetId, canEdit }: { assetId: string; canEdi
         filename: file.name,
         contentType,
         sizeBytes: file.size,
+        context,
       });
       await uploadToS3(intent.upload.url, file, intent.upload.headers['Content-Type'], (f) =>
         patchUpload(key, { progress: f }),

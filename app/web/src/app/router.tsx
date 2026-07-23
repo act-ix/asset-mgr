@@ -5,6 +5,7 @@ import { AssetDetailPage } from '@/features/assets/asset-detail-page';
 import { AssetFormPage } from '@/features/assets/asset-form-page';
 import { AssetListPage } from '@/features/assets/asset-list-page';
 import { DashboardPage } from '@/features/dashboard/dashboard-page';
+import { DecommissionWizardPage } from '@/features/decommission/decommission-wizard-page';
 import { LoginPage } from '@/features/auth/login-page';
 import { SessionProvider } from '@/features/auth/session-provider';
 import { ReportPage } from '@/features/reports/report-page';
@@ -36,6 +37,11 @@ const router = createBrowserRouter([
       {
         path: 'assets/:id/edit',
         element: <AssetFormPage />,
+        errorElement: <RouteErrorBoundary />,
+      },
+      {
+        path: 'assets/:id/decommission',
+        element: <DecommissionWizardPage />,
         errorElement: <RouteErrorBoundary />,
       },
       { path: 'reports', element: <ReportsIndexPage />, errorElement: <RouteErrorBoundary /> },

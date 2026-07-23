@@ -145,7 +145,7 @@ This document provides the **inverse view** the other baselines do not: for ever
 
 | Req | Method | AC | Owning suite / task | Test / evidence reference | Status |
 |---|---|---|---|---|---|
-| FR-150 | Integration | — | P8-01 (totals, freeze, assignee clear) | P8-01 (2026-07-22): `app/test/integration/decommissions.integration.ts` — one-transaction workflow: status → DECOMMISSIONED, assignee cleared, book value frozen, audit row; dashboard/report exclusion covered by P7-01/P7-03 suites | Pass |
+| FR-150 | Integration | — | P8-01 (totals, freeze, assignee clear) | P8-01 (2026-07-22): `app/test/integration/decommissions.integration.ts` — one-transaction workflow: status → DECOMMISSIONED, assignee cleared, book value frozen, audit row; dashboard/report exclusion covered by P7-01/P7-03 suites. P8-02 (2026-07-22): guided wizard all three branches end to end, read-only decommissioned view with record card, receipt upload step (`app/e2e/decommission.e2e.ts`) | Pass |
 | FR-151 | API | — | P8-01 (type whitelist) | P8-01 (2026-07-22): discriminated union rejects any type outside SOLD/DISPOSED/WRITTEN_OFF (zod) + DB CHECK backstop (`decommissions.integration.ts` unknown-field/enum tests) | Pass |
 | FR-152 | API | AC-07 | P8-01 (buyer-contact required) | P8-01 (2026-07-22): SOLD without any buyer contact rejected 400 (AC-07); buyer name/price/date/condition/parts required; merged-row contact invariant also enforced on corrections (`decommissions.integration.ts`) | Pass |
 | FR-153 | API | — | P8-01 (disposed branch validation) | P8-01 (2026-07-22): DISPOSED requires company/date/cost/data-destruction/condition; `disposalCost: '0.00'` explicitly accepted (`decommissions.integration.ts`) | Pass |
@@ -200,7 +200,7 @@ This document provides the **inverse view** the other baselines do not: for ever
 |---|---|---|---|---|---|
 | NFR-210 | Demonstration | — | P10-05 (desktop + tablet review) | — | Planned |
 | NFR-211 | E2E | — | P8-07 (axe-core, both themes) | — | Planned |
-| NFR-212 | E2E | — | P9-03 (unsaved warning; confirmations) | P4-07 (2026-07-21): unsaved-changes warning (navigate away from dirty form → confirm dialog; discard proceeds, saved form navigates freely) in `app/e2e/asset-form.e2e.ts`. Destructive-action confirmations land with their features (P9-03) | In progress (P9-03 remaining) |
+| NFR-212 | E2E | — | P9-03 (unsaved warning; confirmations) | P4-07 (2026-07-21): unsaved-changes warning in `app/e2e/asset-form.e2e.ts`. P8-02 (2026-07-22): decommission is confirmation-gated — dedicated review step shows the book value to be frozen and computed gain/loss before submit (`app/e2e/decommission.e2e.ts`). Delete-attachment confirmation covered in P5-05. Remaining consolidation P9-03 | In progress (P9-03 remaining) |
 | NFR-213 | E2E | — | P9-03 (table interactions) | — | Planned |
 | NFR-214 (S) | Analysis + E2E | — | P10-05 (ALB p95 review); P9-03 (dashboard timing) | — | Planned |
 | NFR-215 | API + E2E + Integration | — | P0-07 (error shape, no stack traces, field errors); P0-08 · P9-03 (boundary + retry + traceId; client error logged) | `app/src/common/errors/problem-details.contract.spec.ts` (400 + field errors, 500 problem body, no stack/detail leak, x-trace-id header) · `app/web/src/app/route-error-boundary.spec.tsx` (injected failure → boundary + Retry + traceId, report posted) · `app/src/client-errors/client-errors.controller.spec.ts` (warn log carries reported traceId; strict schema; rate-limit cap) | Partial (P0-07/P0-08 done 2026-07-17; P9-03 E2E pending) |

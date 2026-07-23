@@ -31,7 +31,13 @@ export async function fetchAttachments(assetId: string): Promise<AttachmentMeta[
 
 export function createAttachment(
   assetId: string,
-  body: { filename: string; contentType: string; sizeBytes: number },
+  body: {
+    filename: string;
+    contentType: string;
+    sizeBytes: number;
+    /** DECOMMISSION marks receipts/certificates from the P8-02 workflow. */
+    context?: 'ASSET' | 'DECOMMISSION';
+  },
 ): Promise<UploadIntent> {
   return apiPost<UploadIntent>(`/api/v1/assets/${assetId}/attachments`, body);
 }
