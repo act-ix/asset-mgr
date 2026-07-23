@@ -38,14 +38,14 @@ Variance: agent delivery cost (tokens + AWS) vs. human-labor baseline, with note
 
 ## Running totals
 
-| Metric | Baseline (all 77 tasks) | Actual to date (through Phase 7, 2026-07-22) |
+| Metric | Baseline (all 77 tasks) | Actual to date (through Phase 8, 2026-07-23) |
 |---|---|---|
-| Engineer-days | 126.5 | 80.5 baseline-days delivered (Phases 0–7) in ~29 h agent wall-clock (incl. cross-phase follow-up fixes) |
-| Human-equivalent cost | **$202,400** | $128,800 of baseline delivered |
-| Input tokens | — | Dashboard actuals through Phase 4 (full-export reconciliation 2026-07-21): ~15.15 M cache-write + ~3.29 M fresh + ~332.8 M cache-read; Phases 5–7 estimated ~7.7 M fresh+cache-write on top (Phase-7-end export now due) |
-| Output tokens | — | ~2,238,000 dashboard actuals through Phase 4; Phases 5–7 estimated ~230,000 on top |
-| Agent token cost | — | **~$210 dashboard actuals through Phase 4** + Phase 5 est. ~$13 (likely $20–25) + Phase 6 est. ~$8 (likely $12–16) + Phase 7 est. ~$7 (likely $11–15) ≈ **~$245–265 projected**; Phases 5–7 reconcile with the now-due export |
-| AWS spend | — | ~$74/mo dev run-rate; tagged CE view converged from 07-20 (post `propagate_tags` fix): $1.45/day steady |
+| Engineer-days | 126.5 | 106 baseline-days delivered (Phases 0–8) in ~37 h active agent wall-clock (incl. cross-phase follow-up fixes; excl. ~17 h idle outage gap in P8-10) |
+| Human-equivalent cost | **$202,400** | $169,600 of baseline delivered |
+| Input tokens | — | Dashboard actuals through Phase 4 (full-export reconciliation 2026-07-21): ~15.15 M cache-write + ~3.29 M fresh + ~332.8 M cache-read; Phases 5–8 estimated ~13.2 M fresh+cache-write on top (export covering Phases 5–8 now due) |
+| Output tokens | — | ~2,238,000 dashboard actuals through Phase 4; Phases 5–8 estimated ~481,000 on top |
+| Agent token cost | — | **~$210 dashboard actuals through Phase 4** + Phase 5 est. ~$13 (likely $20–25) + Phase 6 est. ~$8 (likely $12–16) + Phase 7 est. ~$7 (likely $11–15) + Phase 8 est. ~$25 (likely $38–50) ≈ **~$285–315 projected**; Phases 5–8 reconcile with the now-due export |
+| AWS spend | — | ~$74/mo dev run-rate; tagged CE steady at $1.45/day (one-day test-churn bump $2.01 on 07-22; no new resources in Phases 7–8) |
 
 ## Phase cost reports
 
@@ -235,9 +235,37 @@ Phase 3 reconciles almost exactly ($24 actual vs ~$23 estimated). The combined P
 2. **SES production access** — unchanged, needed before launch (P10-02).
 3. **Phase 8 note:** P8-01 (decommission workflow API) will build on the `decommissions` table that was pulled forward into P7-03 with stakeholder approval — its migration scope is already done.
 
+### Phase 8 Cost Report — 2026-07-23
+
+| Task | Human labor baseline | Input tokens (fresh + cache-write) | Output tokens | Token cost (incl. cache share) | AWS cost delta (monthly) |
+|---|---|---|---|---|---|
+| P8-01 | $4,800 | ~450,000 | ~20,000 | ~$2.10 | $0 |
+| P8-02 | $4,000 | ~350,000 | ~18,000 | ~$1.70 | $0 |
+| P8-03 | $4,000 | ~400,000 | ~17,000 | ~$1.80 | $0 |
+| P8-04 | $6,400 | ~1,100,000 | ~48,000 | ~$5.00 | $0 |
+| P8-05 | $4,000 | ~700,000 | ~30,000 | ~$3.20 | $0 |
+| P8-06 | $2,400 | ~350,000 | ~14,000 | ~$1.60 | $0 |
+| P8-07 | $2,400 | ~250,000 | ~10,000 | ~$1.10 | $0 |
+| P8-08 | $3,200 | ~450,000 | ~17,000 | ~$2.00 | $0 |
+| P8-09 | $5,600 | ~750,000 | ~42,000 | ~$3.60 | $0 |
+| P8-10 | $4,000 | ~650,000 | ~35,000 | ~$3.10 | $0 |
+| **PHASE TOTAL** | **$40,800** | **~5,450,000** | **~251,000** | **~$25.20** | **$0 (run-rate ≈ $74/mo unchanged)** |
+
+**Estimates pending the stakeholder's usage export:** same method as Phases 5–7 (fresh + cache-write input, output ×2–2.5 for thinking-model reasoning, cache-read share folded in). Applying the Phase-4 correction factor, the true Phase-8 window cost likely lands around **$38–50**. **The usage export (originally due at Phase 7 end) is still outstanding** — when it arrives, one upload now reconciles **Phases 5, 6, 7, and 8** together; estimate rows in all four reports will be corrected against it.
+
+**Variance (on estimates):** agent delivery cost ≈ **$25** (likely $38–50 actual) vs. a **$40,800** human-labor baseline (~0.06–0.12%) at ~8.2 h active wall-clock vs. 25.5 estimated engineer-days — the largest phase of the project by baseline. Two execution-backend/WSL outages cost ~65 min of active recovery plus an ~17 h idle overnight gap mid-P8-10 (idle time excluded from wall-clock). Phase highlights: the full decommission workflow (three branches, book-value freeze verified at the integration layer, audited event-date corrections re-freezing per AC-12) with its guided UI; Workspace directory sync behind a `DIRECTORY_CLIENT` seam with live-credential readiness; the complete System Settings surface — `SecretStore` abstraction (Secrets Manager in AWS, in-memory locally, `{configured,lastFour,updatedAt}` metadata only per FR-180), AI/DB/Workspace/IdP/Logging integration sections with connection probes, application settings + user management; profile page + theme plumbing with no-flash pre-hydration; axe-core AA contrast pass fixing real light-palette violations; the advisory-locked log rotation/export job (walk-back catch-up, name-based idempotence, S3 SSE/SMB destinations to the client boundary); and the first-run setup wizard in both modes — token gate, setup-mode guard, guided provisioners, and P8-10's automatic orchestrator (memory-only temporary credentials via STS seam, pause-at-SSO/resume-on-validate verified server-side, self-completion) with the completion page generating the least-privilege runtime policy from the Terraform-shared D§16 template (byte-parity unit-tested). Suites at phase end: integration 207/207, contract 6/6, E2E 77/77, web unit 18/18, verify green.
+
+**AWS actuals (CE, `Project = asset-mgr`):** 07-19 through 07-21 steady $1.45/day; 07-22 $2.01 (one-day bump ≈ +$0.56 — request/IO churn from the heavy Phase-8 test days: S3 probes, RDS integration churn; no new resources); 07-23 still ingesting. Phase 8 created no AWS resources (all integration provisioning is verify-or-create against existing dev infrastructure, exercised to the SDK boundary in tests) — run-rate holds at ≈ **$74/mo**.
+
+**Open stakeholder items exiting Phase 8:**
+1. **Token reconciliation export — now covers four phases.** The Phase-7-end export never landed; Phase 8 is complete, so the next upload reconciles Phases 5+6+7+8 in one pass and corrects all four reports' estimate rows.
+2. **Log-group naming mismatch (flagged during P8-10, needs a stakeholder decision):** the application provisions/exports log groups as `/asset-mgr/${env}/application|audit` while the Terraform ECS module's `log_prefix` (and D§18 canonical names) use `/ecs/asset-mgmt/…`. The generated runtime policy uses the app's actual prefix, so it is internally consistent, but the two layers will scope IAM to different group families until one converges on the other. Resolving it is a small change request (either rename the app's provisioner constants or the infra prefix) — not done unilaterally per AGENTS §9/§10.
+3. **SES production access** — unchanged, needed before launch (P10-02).
+4. **Phase 9 note:** P9-03 (full cross-browser E2E against the compose stack) picks up the wizard both-modes runs and the AC-06 cross-browser persistence checks that are currently single-browser/mocked.
+
 ## Scheduled re-evaluations
 
-- **Phase 7 end — token reconciliation export (stakeholder request 2026-07-21).** The stakeholder uploads the next full usage-events PDF **after Phase 7 completes** — remind them at Phase 7 end. Phase 5 and Phase 6 cost reports therefore ship with estimates (method: fresh+cache-write input recorded per task, output ×2–2.5 for thinking models, cache-read share added) and their reconciliation lands in the Phase 7 report.
+- **Token reconciliation export (stakeholder request 2026-07-21; originally Phase 7 end, still outstanding at Phase 8 end 2026-07-23).** The stakeholder uploads the next full usage-events export; it now reconciles **Phases 5+6+7+8** in one pass. Phase 5–8 cost reports ship with estimates (method: fresh+cache-write input recorded per task, output ×2–2.5 for thinking models, cache-read share added) until it lands.
 - **Post-Phase-10 wrap-up — Graphify.** Re-evaluate installing Graphify (open-source knowledge-graph codebase index, `pip install graphifyy`) to cut agent token costs once the repo exceeds ~500 files: verify its Claude Code `PreToolUse` hook is fixed and compatible with the `.agents/` guardrail chain, add `graphify-out/` to ignore files, and trial it on structural queries. Now a **post-launch wrap-up follow-up item**: evaluate after Phase 10 completes, when the codebase is stable and post-launch maintenance sessions (bug fixes, enhancements) would benefit most from cheap structural lookups. *(Stakeholder request 2026-07-17; evaluated at Phase 4 start 2026-07-21 — repo at 216 tracked files with heavy churn ahead, deferred to post-Phase-6; stakeholder pushed to post-Phase-10 wrap-up 2026-07-22.)*
 
 ## Per-task ledger
