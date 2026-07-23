@@ -35,6 +35,8 @@ export const createAttachmentSchema = z
       .int()
       .positive()
       .max(MAX_ATTACHMENT_BYTES, `file exceeds the 25 MB limit (FR-121)`),
+    /** DECOMMISSION marks receipts/certificates from the P8-01 workflow. */
+    context: z.enum(['ASSET', 'DECOMMISSION']).default('ASSET'),
   })
   .strict();
 

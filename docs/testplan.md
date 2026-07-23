@@ -82,12 +82,12 @@ This document provides the **inverse view** the other baselines do not: for ever
 | AC-04 | NFR-201 | E2E | P9-03 | — | Planned |
 | AC-05 | NFR-202 | Integration (clock) | P3-04 tests · P9-02 | P3-04 (2026-07-19): server-side 59/61-min integration tests. P3-05 (2026-07-19): `app/e2e/session-ux.e2e.ts` (browser clock: 55-min warning modal, "Stay signed in" extends via `/me`, 60-min timeout redirect, global 401 redirect) | Partial |
 | AC-06 | FR-176, FR-177 | E2E | P9-03 | — | Planned |
-| AC-07 | FR-152, FR-155 | API + Integration | P8-01 tests · P9-02 | — | Planned |
+| AC-07 | FR-152, FR-155 | API + Integration | P8-01 tests · P9-02 | P8-01 (2026-07-22): SOLD without any buyer contact rejected; gain/loss basis frozen per FR-155 and re-frozen only on audited date correction (`decommissions.integration.ts`). E2E three-branch walkthrough lands P8-02/P9-03 | Partial |
 | AC-08 | CI-405, NFR-200, NFR-204 | Pipeline | P0-06/P9-04 run history | app-ci run 29600977241 (green, trivial PR #1) · run 29600976610 (red — gitleaks caught planted key, PR #2); ZAP/full evidence completes at P9-04 | Partial (P0-06 done 2026-07-17) |
 | AC-09 | CI-410 | Pipeline | P2-02 run history | infra-cd run 29626152708 skipped after failed app-ci run 29626116541 (gate job); green chain: app-ci 29626305355 → infra-cd 29626437529 (apply + smoke green) | Done (P2-02, 2026-07-17) |
 | AC-10 | INF-304/305, NFR-203/205 | Pipeline + Inspection | P9-05 plan tests + review | — | Planned |
 | AC-11 | FR-110, FR-141 | API + Integration | P4-04/P6-01 tests · P9-02 | P4-01 (2026-07-21): DB-level warranty-`NONE` CHECK (`core-schema.integration.ts`). P4-04 (2026-07-21): full API validation matrix (`assets.integration.ts`). P6-01 (2026-07-22): notification-skip half — `NONE` fixtures generate no warranty rows (`notification-generation.integration.ts`) | Done |
-| AC-12 | FR-180 #5, FR-111, FR-140, FR-155 | Integration | P8-05 tests · P9-02 | — | Planned |
+| AC-12 | FR-180 #5, FR-111, FR-140, FR-155 | Integration | P8-05 tests · P9-02 | P8-01 (2026-07-22): freeze-invariance half — frozen book value unchanged after lifecycle/residual settings changes (`decommissions.integration.ts`). Settings-shift half (lifecycle dates, notifications, report depreciation move with the setting) lands P8-05 | Partial |
 | AC-13 | FR-112, FR-111, FR-140, FR-155, FR-180 #7 | API + Integration | P4-09 tests · P9-02 (precedence matrix, bulk skip, archive guard, invariance) | P4-09 (2026-07-21): precedence matrix, bulk skip, archive guard, lifecycle invariance in `schedules.integration.ts`. Freeze invariance lands P8-02; notification invariance (FR-140) lands P6-01 | Partial |
 | AC-14 | FR-135 #4, FR-112, FR-111 | Integration | P7-03 tests · P9-02 (horizon values per parameter source; residual floor; subtotals) | P7-03 (2026-07-22): `app/test/integration/reports-api.integration.ts` — hand-computed horizon values verified for one asset per parameter source (global L=12/R=$200, category L=12/R=$100, asset-level L=24/R=$100), residual-floor case (asset fully floored at +36 across all sources), effective schedule name/source asserted per row, per-category subtotals and grand totals equal row sums per horizon. P9-02 re-verifies on the deterministic seed | Pass |
 
@@ -145,13 +145,13 @@ This document provides the **inverse view** the other baselines do not: for ever
 
 | Req | Method | AC | Owning suite / task | Test / evidence reference | Status |
 |---|---|---|---|---|---|
-| FR-150 | Integration | — | P8-01 (totals, freeze, assignee clear) | — | Planned |
-| FR-151 | API | — | P8-01 (type whitelist) | — | Planned |
-| FR-152 | API | AC-07 | P8-01 (buyer-contact required) | — | Planned |
-| FR-153 | API | — | P8-01 (disposed branch validation) | — | Planned |
-| FR-154 | API | — | P8-01 (HR 403; audited correction) | — | Planned |
-| FR-155 | Integration | AC-07 | P8-01 (freeze vs. later setting change) | P7-03 (2026-07-22): report side — sold gain/loss derived from frozen `book_value_at_decommission` (not recomputed) and shown unchanged after a global `lifecycle_months` change (`reports-api.integration.ts`). Freeze-at-decommission workflow itself lands P8-01/P8-02 | Partial |
-| FR-156 (S) | API + Integration | — | P8-01 (write-off branch) | P7-03 (2026-07-22): decommission report lists write-off loss (= frozen book value), disposal book value + cost as separate columns, and sale gain/loss (`reports-api.integration.ts`). Write-off capture workflow lands P8-01 | Partial |
+| FR-150 | Integration | — | P8-01 (totals, freeze, assignee clear) | P8-01 (2026-07-22): `app/test/integration/decommissions.integration.ts` — one-transaction workflow: status → DECOMMISSIONED, assignee cleared, book value frozen, audit row; dashboard/report exclusion covered by P7-01/P7-03 suites | Pass |
+| FR-151 | API | — | P8-01 (type whitelist) | P8-01 (2026-07-22): discriminated union rejects any type outside SOLD/DISPOSED/WRITTEN_OFF (zod) + DB CHECK backstop (`decommissions.integration.ts` unknown-field/enum tests) | Pass |
+| FR-152 | API | AC-07 | P8-01 (buyer-contact required) | P8-01 (2026-07-22): SOLD without any buyer contact rejected 400 (AC-07); buyer name/price/date/condition/parts required; merged-row contact invariant also enforced on corrections (`decommissions.integration.ts`) | Pass |
+| FR-153 | API | — | P8-01 (disposed branch validation) | P8-01 (2026-07-22): DISPOSED requires company/date/cost/data-destruction/condition; `disposalCost: '0.00'` explicitly accepted (`decommissions.integration.ts`) | Pass |
+| FR-154 | API | — | P8-01 (HR 403; audited correction) | P8-01 (2026-07-22): HR write to decommissioned asset → 403 `decommission/read-only`; corrections App Admin-only via `PATCH /decommissions/{id}`, audited (`decommission.correct` row asserted), restricted to the record's branch; no DELETE route exists — archive flag only (`decommissions.integration.ts`) | Pass |
+| FR-155 | Integration | AC-07 | P8-01 (freeze vs. later setting change) | P7-03 (2026-07-22): report side — sold gain/loss derived from frozen `book_value_at_decommission` (`reports-api.integration.ts`). P8-01 (2026-07-22): freeze computed with the shared D§5.3 expression as of the entered event date against hand-computed values (sale −3 mo on 36/$0 → 900.00); unchanged after lifecycle/residual settings changes (AC-12 slice); audited event-date correction re-freezes (sale −6 mo → 1000.00) while non-date corrections never touch it (`decommissions.integration.ts`) | Pass |
+| FR-156 (S) | API + Integration | — | P8-01 (write-off branch) | P7-03 (2026-07-22): decommission report write-off loss columns (`reports-api.integration.ts`). P8-01 (2026-07-22): write-off restricted to Lost/Stolen (409 both directions); date + circumstances + remote-wipe flag required; freeze as of write-off date vs. hand-computed value (`decommissions.integration.ts`) | Pass |
 
 ### 5.6 Identity, Access, Users (FR-160…FR-177)
 

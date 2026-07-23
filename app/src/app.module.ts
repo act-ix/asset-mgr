@@ -7,6 +7,7 @@ import { AttachmentsModule } from './attachments/attachments.module';
 import { ClientErrorsModule } from './client-errors/client-errors.module';
 import { ConfigModule } from './config/config.module';
 import { DashboardModule } from './dashboard/dashboard.module';
+import { DecommissionsModule } from './decommissions/decommissions.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { JobsModule } from './jobs/jobs.module';
@@ -40,6 +41,7 @@ import { SchedulesModule } from './schedules/schedules.module';
     AttachmentsModule,
     NotificationsModule,
     DashboardModule,
+    DecommissionsModule,
     ReportsModule,
     ClientErrorsModule,
     ManufacturersModule,

@@ -27,6 +27,8 @@ const CATALOG: Record<string, string> = {
   'notification/invalid-transition':
     'This notification changed state elsewhere. The list has been refreshed.',
   'decommission/read-only': 'Decommissioned assets are read-only.',
+  'decommission/invalid-state':
+    'This asset cannot be decommissioned this way — check its status and the workflow branch.',
   'internal/unexpected': 'Something went wrong on our side. Please try again.',
 };
 

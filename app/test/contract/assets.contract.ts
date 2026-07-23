@@ -151,6 +151,8 @@ describe('assets API ↔ OpenAPI contract (P4-04, D§6)', () => {
         '/api/v1/notifications/{id}/acknowledge',
         '/api/v1/notifications/{id}/clear',
         '/api/v1/notifications/clear-acknowledged',
+        '/api/v1/assets/{id}/decommission',
+        '/api/v1/decommissions/{id}',
         '/api/v1/reports/inventory',
         '/api/v1/reports/value',
         '/api/v1/reports/age',

@@ -107,11 +107,11 @@ export class AttachmentsService {
 
       const inserted = await client.query(
         `INSERT INTO attachments
-           (asset_id, s3_key, original_filename, content_type, size_bytes, uploaded_by)
-         VALUES ($1, $2, $3, $4, $5, $6)
+           (asset_id, s3_key, original_filename, content_type, size_bytes, context, uploaded_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          RETURNING id, asset_id, original_filename, content_type, size_bytes,
                    scan_status, context, uploaded_by, created_at`,
-        [assetId, s3Key, body.filename, body.contentType, body.sizeBytes, actorId],
+        [assetId, s3Key, body.filename, body.contentType, body.sizeBytes, body.context, actorId],
       );
       const created = inserted.rows[0] as AttachmentRow;
 

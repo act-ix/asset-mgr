@@ -91,7 +91,9 @@ const XRW = { 'X-Requested-With': 'XMLHttpRequest' };
 /** `n` months before today, day clamped to ≤ 28 (never a month borrow). */
 const monthsAgo = (n: number): string => {
   const t = new Date();
-  const d = new Date(Date.UTC(t.getFullYear(), t.getMonth() - n, Math.min(t.getDate(), 28)));
+  const d = new Date(
+    Date.UTC(t.getUTCFullYear(), t.getUTCMonth() - n, Math.min(t.getUTCDate(), 28)),
+  );
   return d.toISOString().slice(0, 10);
 };
 

@@ -24,6 +24,7 @@ export const PROBLEM_TYPES = {
   ATTACHMENT_NOT_CLEAN: 'attachment/not-clean',
   NOTIFICATION_INVALID_TRANSITION: 'notification/invalid-transition',
   DECOMMISSION_READ_ONLY: 'decommission/read-only',
+  DECOMMISSION_INVALID_STATE: 'decommission/invalid-state',
   INTERNAL: 'internal/unexpected',
 } as const;
 

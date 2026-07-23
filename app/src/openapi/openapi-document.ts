@@ -13,6 +13,11 @@ import {
 } from '../attachments/attachment-dtos';
 import { dashboardChartsSchema, dashboardSummarySchema } from '../dashboard/dashboard-dtos';
 import {
+  decommissionDetailSchema,
+  decommissionPatchSchema,
+  decommissionRequestSchema,
+} from '../decommissions/decommission-dtos';
+import {
   ageReportQuerySchema,
   ageReportSchema,
   assignmentReportQuerySchema,
@@ -202,6 +207,67 @@ export function buildOpenApiDocument(): Record<string, unknown> {
             '409': problemResponse('FR-105 invalid transition or duplicate serial'),
           },
           'x-roles': ['HR_ADMIN', 'APP_ADMIN'],
+        },
+      },
+      '/api/v1/assets/{id}/decommission': {
+        post: {
+          operationId: 'decommissionAsset',
+          summary:
+            'Guided decommission workflow — Sold/Disposed/Written Off in one transaction with the FR-155 book-value freeze (FR-150–156)',
+          parameters: [uuidParam],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/DecommissionRequest' } },
+            },
+          },
+          responses: {
+            '201': { description: 'Decommission record', ...json('DecommissionDetail') },
+            '400': problemResponse(
+              'Branch validation failure (FR-152/153/156, incl. missing buyer contact — AC-07)',
+            ),
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('Role not permitted (View Only)'),
+            '404': problemResponse('Unknown asset'),
+            '409': problemResponse(
+              'Already decommissioned, or branch/status mismatch (decommission/invalid-state)',
+            ),
+          },
+          'x-roles': ['HR_ADMIN', 'APP_ADMIN'],
+        },
+        get: {
+          operationId: 'getDecommission',
+          summary:
+            'Decommission record for the read-only asset view; buyer contact omitted for View Only (NFR-207)',
+          parameters: [uuidParam],
+          responses: {
+            '200': { description: 'Decommission record', ...json('DecommissionDetail') },
+            '401': problemResponse('Not signed in'),
+            '404': problemResponse('Asset has no decommission record'),
+          },
+          'x-roles': ['VIEW_ONLY', 'HR_ADMIN', 'APP_ADMIN'],
+        },
+      },
+      '/api/v1/decommissions/{id}': {
+        patch: {
+          operationId: 'correctDecommission',
+          summary:
+            'Audited App Admin corrections within the record’s branch; event-date changes re-freeze the book value (FR-154/155)',
+          parameters: [uuidParam],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/DecommissionPatch' } },
+            },
+          },
+          responses: {
+            '200': { description: 'Corrected record', ...json('DecommissionDetail') },
+            '400': problemResponse('Off-branch field or merged branch invariant violated'),
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('App Admin only (FR-154)'),
+            '404': problemResponse('Unknown decommission record'),
+          },
+          'x-roles': ['APP_ADMIN'],
         },
       },
       '/api/v1/assets/bulk/schedule': {
@@ -689,6 +755,9 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           },
           required: ['items'],
         },
+        DecommissionRequest: toSchema(decommissionRequestSchema),
+        DecommissionPatch: toSchema(decommissionPatchSchema),
+        DecommissionDetail: toOutputSchema(decommissionDetailSchema),
         DashboardSummary: toOutputSchema(dashboardSummarySchema),
         DashboardCharts: toOutputSchema(dashboardChartsSchema),
         InventoryReport: toOutputSchema(inventoryReportSchema),
