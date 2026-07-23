@@ -2,17 +2,19 @@
  * Log rotation / export job (P8-08, NFR-227, FR-182, D§18).
  *
  * Daily at 00:30 UTC (advisory-locked like every scheduled job): when an
- * external destination (S3 or SMB) is configured, export each UTC day's
- * events per log group as compressed NDJSON —
- * `application-YYYY-MM-DD.ndjson.gz` / `audit-YYYY-MM-DD.ndjson.gz` — into
- * the FR-182 folder structure `asset-mgr/<env>/<kind>/<YYYY>/<MM>/`.
+ * external destination (S3 or SMB) is configured, rotate each UTC day's
+ * events into the administrator-defined base path, ONE FOLDER PER LOG TYPE
+ * (stakeholder CR 2026-07-23): audit-group events land in `audit/`, and
+ * application-group events are split by pino level into `debug/`, `info/`,
+ * `warn/`, `error/`. Each day yields `<type>/<YYYY>/<MM>/<type>-YYYY-MM-DD
+ * .ndjson.gz` relative to the base path (FR-182 #4, NFR-227 #2).
  *
  * Idempotence is name-based (NFR-227 #3): a day whose file already exists at
  * the destination is skipped, so double runs are harmless. Catch-up walks
  * back from yesterday until it hits a fully exported day, bounded by the
- * local retention window — a missed day is picked up by the next run. Days
- * with no events still produce an (empty) file: it is the completion marker
- * the walk-back terminates on.
+ * local retention window — a missed day is picked up by the next run. Every
+ * type file is written every day, empty when the day produced no events of
+ * that type: the complete set is the marker the walk-back terminates on.
  *
  * Failures log at `error` (feeding the NFR-225 error-rate alarm), emit the
  * `log_export_failed` metric (alarmed at 3 consecutive daily failures,
@@ -26,6 +28,7 @@ import { logger } from '../common/logging/logger';
 import { emitJobMetric } from '../common/observability/emf';
 import { ConfigService } from '../config/config.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { LOG_EXPORT_TYPES, type LogExportType } from '../settings/log-destination-provisioner';
 import { SECRET_NAMES } from '../settings/secret-names';
 import { SECRET_STORE, type SecretStore } from '../settings/secret-store';
 import {
@@ -40,9 +43,6 @@ import {
 
 /** Advisory-lock key (AGENTS §5); other jobs use 730_101…730_104. */
 export const LOG_EXPORT_LOCK_KEY = 730_105;
-
-const KINDS = ['application', 'audit'] as const;
-type Kind = (typeof KINDS)[number];
 
 interface LoggingConfig {
   destination?: 'CLOUDWATCH' | 'SMB' | 'S3';
@@ -61,10 +61,29 @@ export interface LogExportResult {
 
 const dayIso = (d: Date): string => d.toISOString().slice(0, 10);
 
-/** Relative destination path for one kind + day (FR-182 folder structure). */
-export function exportPath(env: string, kind: Kind, day: string): string {
+/** Relative destination path for one log type + day (FR-182 #4 as amended
+ *  2026-07-23): `<type>/<YYYY>/<MM>/<type>-YYYY-MM-DD.ndjson.gz`, resolved
+ *  under the administrator-defined base path by the destination client. */
+export function exportPath(type: LogExportType, day: string): string {
   const [yyyy, mm] = day.split('-');
-  return `asset-mgr/${env}/${kind}/${yyyy}/${mm}/${kind}-${day}.ndjson.gz`;
+  return `${type}/${yyyy}/${mm}/${type}-${day}.ndjson.gz`;
+}
+
+/** Map an application NDJSON line to its type folder by pino level:
+ *  trace/debug → debug, info → info, warn → warn, error/fatal → error.
+ *  Lines without a parseable numeric level default to `info`. */
+export function levelType(line: string): Exclude<LogExportType, 'audit'> {
+  let level: unknown;
+  try {
+    level = (JSON.parse(line) as { level?: unknown }).level;
+  } catch {
+    return 'info';
+  }
+  if (typeof level !== 'number') return 'info';
+  if (level <= 20) return 'debug';
+  if (level >= 50) return 'error';
+  if (level >= 40) return 'warn';
+  return 'info';
 }
 
 @Injectable()
@@ -150,9 +169,10 @@ export class LogExportJob {
     }
   }
 
-  /** Walk back from yesterday: export every missing kind-file per day; stop
-   *  at the first day where both files already exist (NFR-227 #3), bounded
-   *  by the local retention window. */
+  /** Walk back from yesterday: export every missing type-file per day; stop
+   *  at the first day where all type files already exist (NFR-227 #3),
+   *  bounded by the local retention window. Application events are read
+   *  once per day and split by level into their type folders. */
   private async exportMissingDays(
     destination: ExportDestination,
     source: LogEventSource,
@@ -160,29 +180,43 @@ export class LogExportJob {
     result: LogExportResult,
     now = new Date(),
   ): Promise<void> {
-    const env = this.config.environmentName;
     for (let back = 1; back <= retentionDays; back++) {
       const day = dayIso(new Date(now.getTime() - back * 86_400_000));
-      let dayComplete = true;
-      for (const kind of KINDS) {
-        const relPath = exportPath(env, kind, day);
-        if (await destination.exists(relPath)) {
-          result.skipped.push(relPath);
-          continue;
+      const missing: LogExportType[] = [];
+      for (const type of LOG_EXPORT_TYPES) {
+        const relPath = exportPath(type, day);
+        if (await destination.exists(relPath)) result.skipped.push(relPath);
+        else missing.push(type);
+      }
+      if (missing.length === 0) return; // everything older was exported by a prior run
+
+      const byType = new Map<LogExportType, string[]>();
+      if (missing.includes('audit')) byType.set('audit', await source.readDay('audit', day));
+      if (missing.some((t) => t !== 'audit')) {
+        for (const line of await source.readDay('application', day)) {
+          const type = levelType(line);
+          byType.set(type, [...(byType.get(type) ?? []), line]);
         }
-        dayComplete = false;
-        const lines = await source.readDay(kind, day);
+      }
+      for (const type of missing) {
+        const relPath = exportPath(type, day);
+        const lines = byType.get(type) ?? [];
+        // Empty days still write the (empty) file — it is the completion
+        // marker the walk-back terminates on.
         const body = gzipSync(lines.length > 0 ? `${lines.join('\n')}\n` : '');
         await destination.write(relPath, body);
         result.exported.push(relPath);
       }
-      if (dayComplete) return; // everything older was exported by a prior run
     }
   }
 
   private buildSource(): LogEventSource {
-    const env = this.config.environmentName;
-    return new CloudWatchLogSource((kind) => `/asset-mgr/${env}/${kind}`);
+    // Group names derive from the deployment-injected prefix (D§18) so the
+    // export reads the groups the awslogs driver actually writes to.
+    const prefix = this.config.logGroupPrefix;
+    return new CloudWatchLogSource((kind) =>
+      kind === 'audit' ? `${prefix}/audit` : `${prefix}/app`,
+    );
   }
 
   private async buildDestination(cfg: LoggingConfig): Promise<ExportDestination> {

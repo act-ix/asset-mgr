@@ -317,6 +317,7 @@ test('logging SMB test dispatches the candidate config and shows the clean failu
   await logging.locator('select').first().selectOption('SMB');
   await logging.getByLabel('Host', { exact: true }).fill('files.internal');
   await logging.getByLabel('Share name').fill('logs');
+  await logging.getByLabel('Log path (base directory)').fill('asset-mgr\\logs');
   await logging.getByLabel('Username').fill('svc-logs');
   await logging.getByLabel('SMB password').fill('fixture-smb-pass');
   await page.locator('#logging').getByRole('button', { name: 'Test connection' }).click();
@@ -329,6 +330,7 @@ test('logging SMB test dispatches the candidate config and shows the clean failu
       smb: {
         host: 'files.internal',
         share: 'logs',
+        basePath: 'asset-mgr\\logs',
         username: 'svc-logs',
         password: 'fixture-smb-pass',
       },

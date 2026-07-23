@@ -544,16 +544,26 @@ function ObjectStoragePanel({ state, onNext }: { state: SetupDescription; onNext
 function LoggingPanel({ state, onNext }: { state: SetupDescription; onNext: () => void }) {
   const [destination, setDestination] = useState<'CLOUDWATCH' | 'S3' | 'SMB'>('CLOUDWATCH');
   const [retentionDays, setRetentionDays] = useState('90');
-  const [s3, setS3] = useState({ bucket: '', region: 'us-east-1' });
-  const [smb, setSmb] = useState({ host: '', share: '', username: '', password: '' });
+  const [s3, setS3] = useState({ bucket: '', region: 'us-east-1', prefix: '' });
+  const [smb, setSmb] = useState({ host: '', share: '', basePath: '', username: '', password: '' });
   const submit = useStepMutation<Record<string, unknown>>('/api/v1/setup/steps/logging');
   const record = state.steps.logging;
+  // The log path is required for external destinations: every log type
+  // (audit, debug, info, warn, error) gets its own folder under it.
+  const pathMissing =
+    (destination === 'S3' && s3.prefix.trim() === '') ||
+    (destination === 'SMB' && smb.basePath.trim() === '');
   const body = (): Record<string, unknown> => {
     const base = { destination, retentionDays: Number(retentionDays) };
     if (destination === 'S3')
       return {
         ...base,
-        s3: { bucket: s3.bucket, region: s3.region, credentialSource: 'TASK_ROLE' },
+        s3: {
+          bucket: s3.bucket,
+          region: s3.region,
+          prefix: s3.prefix,
+          credentialSource: 'TASK_ROLE',
+        },
       };
     if (destination === 'SMB') return { ...base, smb };
     return base;
@@ -562,8 +572,9 @@ function LoggingPanel({ state, onNext }: { state: SetupDescription; onNext: () =
     <div className="space-y-6">
       <p className="text-sm text-text-muted">
         Application logs go to CloudWatch by default (audit logs always stay in CloudWatch with
-        1-year retention). Optionally export daily log files to S3 or an SMB share; the wizard
-        validates the destination and creates the folder structure.
+        1-year retention). To rotate daily log files out to S3 or an SMB share, define the log path:
+        all logs land in that one directory, with a folder per log type (audit, debug, info, warn,
+        error). The wizard validates the destination and creates the folder structure.
       </p>
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium text-text">Destination</legend>
@@ -608,6 +619,14 @@ function LoggingPanel({ state, onNext }: { state: SetupDescription; onNext: () =
                 onChange={(e) => setS3((v) => ({ ...v, region: e.target.value }))}
               />
             </Field>
+            <Field label="Log path (key prefix)">
+              <input
+                className={inputClass}
+                value={s3.prefix}
+                onChange={(e) => setS3((v) => ({ ...v, prefix: e.target.value }))}
+                placeholder="e.g. asset-mgr/logs"
+              />
+            </Field>
           </>
         )}
         {destination === 'SMB' && (
@@ -624,6 +643,14 @@ function LoggingPanel({ state, onNext }: { state: SetupDescription; onNext: () =
                 className={inputClass}
                 value={smb.share}
                 onChange={(e) => setSmb((v) => ({ ...v, share: e.target.value }))}
+              />
+            </Field>
+            <Field label="Log path (base directory)">
+              <input
+                className={inputClass}
+                value={smb.basePath}
+                onChange={(e) => setSmb((v) => ({ ...v, basePath: e.target.value }))}
+                placeholder="e.g. asset-mgr\logs"
               />
             </Field>
             <Field label="Username">
@@ -655,7 +682,7 @@ function LoggingPanel({ state, onNext }: { state: SetupDescription; onNext: () =
         <button
           type="button"
           className={primaryButtonClass}
-          disabled={submit.isPending}
+          disabled={submit.isPending || pathMissing}
           onClick={() => submit.mutate(body())}
         >
           {submit.isPending ? 'Provisioning…' : 'Validate & provision'}

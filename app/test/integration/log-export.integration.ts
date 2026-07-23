@@ -9,6 +9,9 @@
  *    (lastError + preserved lastSuccessAt) and increments the alarm metric
  *  - exported files are valid gzip NDJSON; empty days still produce the
  *    (empty) marker file the walk-back terminates on
+ *  - per-type folders (stakeholder CR 2026-07-23): audit events land in
+ *    audit/, application events split by pino level into debug/info/warn/
+ *    error/ under the administrator-defined base path
  *  - CloudWatch/no destination is a clean no-op; the advisory lock and
  *    catch-up bound (retention window) hold
  *
@@ -35,7 +38,6 @@ import { SessionModule } from '../../src/auth/session.module';
 import { ProblemDetailsFilter } from '../../src/common/errors/problem-details.filter';
 import * as emf from '../../src/common/observability/emf';
 import { ConfigModule } from '../../src/config/config.module';
-import { ConfigService } from '../../src/config/config.service';
 import { JobsModule } from '../../src/jobs/jobs.module';
 import type { ExportDestination, LogEventSource } from '../../src/jobs/log-export-destinations';
 import { exportPath, LogExportJob } from '../../src/jobs/log-export.job';
@@ -124,7 +126,6 @@ describe('Log rotation/export job (P8-08, NFR-227)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let job: LogExportJob;
-  let env: string;
   let saved: Map<string, unknown>;
 
   const server = (): SupertestTarget => app.getHttpServer() as SupertestTarget;
@@ -157,7 +158,6 @@ describe('Log rotation/export job (P8-08, NFR-227)', () => {
     await app.init();
     prisma = app.get(PrismaService);
     job = app.get(LogExportJob);
-    env = app.get(ConfigService).environmentName;
 
     saved = new Map();
     for (const key of SETTINGS_KEYS) {
@@ -188,35 +188,68 @@ describe('Log rotation/export job (P8-08, NFR-227)', () => {
   it('exports the fixture day exactly once across two runs (NFR-227 #3)', async () => {
     const destination = new FixtureDestination();
     const source = new FixtureSource();
-    const appLine = JSON.stringify({ level: 30, msg: 'app event', run: RUN });
+    const infoLine = JSON.stringify({ level: 30, msg: 'app event', run: RUN });
     const auditLine = JSON.stringify({ action: 'asset.update', run: RUN });
-    source.days.set(`application:${day(1)}`, [appLine, `${appLine}2`]);
+    source.days.set(`application:${day(1)}`, [infoLine, `${infoLine}2`]);
     source.days.set(`audit:${day(1)}`, [auditLine]);
 
     const first = await job.runOnce({ now: NOW, source, destination });
     expect(first).not.toBeNull();
     expect(first!.failed).toBe(false);
     // Walk-back covers the full retention window on a fresh destination:
-    // 5 days × 2 groups.
-    expect(first!.exported).toHaveLength(10);
+    // 5 days × 5 type folders (audit/debug/info/warn/error).
+    expect(first!.exported).toHaveLength(25);
 
     const second = await job.runOnce({ now: NOW, source, destination });
     expect(second!.exported).toHaveLength(0);
 
-    const appPath = exportPath(env, 'application', day(1));
-    expect(destination.writeCounts.get(appPath)).toBe(1);
-    expect(destination.writeCounts.get(exportPath(env, 'audit', day(1)))).toBe(1);
+    const infoPath = exportPath('info', day(1));
+    expect(destination.writeCounts.get(infoPath)).toBe(1);
+    expect(destination.writeCounts.get(exportPath('audit', day(1)))).toBe(1);
 
-    // Files are valid gzip NDJSON with the day's events.
-    const unzipped = gunzipSync(destination.files.get(appPath)!).toString('utf8');
-    expect(unzipped).toBe(`${appLine}\n${appLine}2\n`);
+    // Files are valid gzip NDJSON with the day's events, filed per type.
+    const unzipped = gunzipSync(destination.files.get(infoPath)!).toString('utf8');
+    expect(unzipped).toBe(`${infoLine}\n${infoLine}2\n`);
+    expect(gunzipSync(destination.files.get(exportPath('audit', day(1)))!).toString('utf8')).toBe(
+      `${auditLine}\n`,
+    );
     // An empty day still writes the marker file (walk-back terminator).
-    const emptyPath = exportPath(env, 'application', day(2));
+    const emptyPath = exportPath('info', day(2));
     expect(gunzipSync(destination.files.get(emptyPath)!).toString('utf8')).toBe('');
 
     const status = await exportStatus();
     expect(status?.lastSuccessAt).toBeTruthy();
     expect(status?.lastError).toBeNull();
+  });
+
+  it('splits application events by level into per-type folders (FR-182 #4 as amended 2026-07-23)', async () => {
+    const destination = new FixtureDestination();
+    const source = new FixtureSource();
+    const lines = {
+      debug: JSON.stringify({ level: 20, msg: 'debug event', run: RUN }),
+      info: JSON.stringify({ level: 30, msg: 'info event', run: RUN }),
+      warn: JSON.stringify({ level: 40, msg: 'warn event', run: RUN }),
+      error: JSON.stringify({ level: 50, msg: 'error event', run: RUN }),
+      fatal: JSON.stringify({ level: 60, msg: 'fatal event', run: RUN }),
+      unparseable: 'not json at all',
+    };
+    source.days.set(`application:${day(1)}`, Object.values(lines));
+
+    await job.runOnce({ now: NOW, source, destination });
+
+    const read = (type: 'audit' | 'debug' | 'info' | 'warn' | 'error'): string =>
+      gunzipSync(destination.files.get(exportPath(type, day(1)))!).toString('utf8');
+    expect(read('debug')).toBe(`${lines.debug}\n`);
+    // Lines without a parseable level default to info.
+    expect(read('info')).toBe(`${lines.info}\n${lines.unparseable}\n`);
+    expect(read('warn')).toBe(`${lines.warn}\n`);
+    // fatal folds into the error folder.
+    expect(read('error')).toBe(`${lines.error}\n${lines.fatal}\n`);
+    expect(read('audit')).toBe('');
+    // Paths follow <type>/<YYYY>/<MM>/<type>-YYYY-MM-DD.ndjson.gz under the
+    // administrator-defined base path.
+    const [yyyy, mm] = day(1).split('-');
+    expect(exportPath('error', day(1))).toBe(`error/${yyyy}/${mm}/error-${day(1)}.ndjson.gz`);
   });
 
   it('catches up a missed day on the next run (NFR-227 #3)', async () => {
@@ -231,17 +264,16 @@ describe('Log rotation/export job (P8-08, NFR-227)', () => {
     source.days.set(`application:${day(1, later)}`, [missedLine]);
     const catchUp = await job.runOnce({ now: later, source, destination });
 
+    const types = ['audit', 'debug', 'info', 'warn', 'error'] as const;
     expect(catchUp!.exported.sort()).toEqual(
       [
-        exportPath(env, 'application', day(1, later)),
-        exportPath(env, 'audit', day(1, later)),
-        exportPath(env, 'application', day(2, later)),
-        exportPath(env, 'audit', day(2, later)),
+        ...types.map((t) => exportPath(t, day(1, later))),
+        ...types.map((t) => exportPath(t, day(2, later))),
       ].sort(),
     );
     // The boundary day (already exported) was skipped, not rewritten.
-    expect(destination.writeCounts.get(exportPath(env, 'application', day(3, later)))).toBe(1);
-    const missedPath = exportPath(env, 'application', day(1, later));
+    expect(destination.writeCounts.get(exportPath('info', day(3, later)))).toBe(1);
+    const missedPath = exportPath('warn', day(1, later));
     expect(gunzipSync(destination.files.get(missedPath)!).toString('utf8')).toBe(`${missedLine}\n`);
   });
 

@@ -7,8 +7,9 @@
  */
 import { logger } from '../common/logging/logger';
 
-/** A destination file path is relative to the FR-182 base folder structure,
- *  e.g. `asset-mgr/dev/audit/2026/07/audit-2026-07-21.ndjson.gz`. */
+/** A destination file path is relative to the administrator-defined base
+ *  path (FR-182 #4 as amended 2026-07-23: one folder per log type),
+ *  e.g. `audit/2026/07/audit-2026-07-21.ndjson.gz`. */
 export interface ExportDestination {
   exists(relPath: string): Promise<boolean>;
   /** Write the gzipped NDJSON file (SSE requested on S3 — NFR-227 #5). */

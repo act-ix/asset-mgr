@@ -7,12 +7,21 @@ import type { ProbeResult, PutLogging } from './settings-dtos';
  *  the settings-driven retention applies to the application group only. */
 export const AUDIT_RETENTION_DAYS = 365;
 
+/** Per-type destination folders (stakeholder CR 2026-07-23): every log
+ *  lands under the ONE user-defined base path, one folder per type —
+ *  `audit` from the audit group, application events split by pino level. */
+export const LOG_EXPORT_TYPES = ['audit', 'debug', 'info', 'warn', 'error'] as const;
+export type LogExportType = (typeof LOG_EXPORT_TYPES)[number];
+
 /**
- * Destination provisioning (P8-04, FR-182 #4/#5, D§18): on successful
- * configuration — and re-checked by every export run (P8-08) — create the
- * folder / log-group structure:
- *   <base>/asset-mgr/<env>/application/<YYYY>/<MM>/
- *   <base>/asset-mgr/<env>/audit/<YYYY>/<MM>/
+ * Destination provisioning (P8-04, FR-182 #4/#5, D§18; layout per the
+ * 2026-07-23 stakeholder CR): on successful configuration — and re-checked
+ * by every export run (P8-08) — create the folder / log-group structure:
+ *   <base path>/<type>/<YYYY>/<MM>/   for type ∈ audit|debug|info|warn|error
+ * The base path is the administrator-defined directory (S3 key prefix /
+ * SMB base path — required for external destinations). CloudWatch groups
+ * are `${logGroupPrefix}/app` and `${logGroupPrefix}/audit`, the prefix
+ * injected by the deployment so app and Terraform address one group family.
  * All operations are verify-or-create idempotent (must not fail on
  * Terraform-created resources — AGENTS §5).
  */
@@ -20,20 +29,20 @@ export const AUDIT_RETENTION_DAYS = 365;
 export class LogDestinationProvisioner {
   constructor(private readonly config: ConfigService) {}
 
-  /** Month folder suffixes for the current UTC month. */
+  /** Per-type month folder suffixes (relative to the base path) for the
+   *  current UTC month. */
   monthPaths(now = new Date()): string[] {
-    const env = this.config.environmentName;
     const yyyy = String(now.getUTCFullYear());
     const mm = String(now.getUTCMonth() + 1).padStart(2, '0');
-    return ['application', 'audit'].map((kind) => `asset-mgr/${env}/${kind}/${yyyy}/${mm}`);
+    return LOG_EXPORT_TYPES.map((type) => `${type}/${yyyy}/${mm}`);
   }
 
   appLogGroup(): string {
-    return `/asset-mgr/${this.config.environmentName}/application`;
+    return `${this.config.logGroupPrefix}/app`;
   }
 
   auditLogGroup(): string {
-    return `/asset-mgr/${this.config.environmentName}/audit`;
+    return `${this.config.logGroupPrefix}/audit`;
   }
 
   async provision(cfg: PutLogging, s3SecretAccessKey: string | null): Promise<ProbeResult> {

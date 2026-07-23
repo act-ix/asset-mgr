@@ -318,8 +318,10 @@ export class IntegrationSettingsService {
     return {
       destination: cfg?.destination ?? 'CLOUDWATCH',
       retentionDays: cfg?.retentionDays ?? 90,
-      smb: cfg?.smb ?? null,
-      s3: cfg?.s3 ?? null,
+      // Rows saved before the 2026-07-23 CR may lack the (now required)
+      // log path — surface them with an empty path so the form demands one.
+      smb: cfg?.smb ? { basePath: '', ...cfg.smb } : null,
+      s3: cfg?.s3 ? { prefix: '', ...cfg.s3 } : null,
       smbPassword: await this.secrets.metadata(SECRET_NAMES.logSmbPassword),
       s3SecretAccessKey: await this.secrets.metadata(SECRET_NAMES.logS3SecretAccessKey),
       lastExport: exportStatus ?? null,

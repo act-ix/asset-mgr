@@ -388,6 +388,7 @@ describe('System Settings — integrations (P8-04, FR-180/181/182)', () => {
         smb: {
           host: 'no-such-host.invalid', // reserved TLD — guaranteed unresolvable
           share: 'logs',
+          basePath: 'logs',
           username: 'svc-logs',
           password: 'irrelevant-fixture-pass',
         },

@@ -660,7 +660,7 @@ function LoggingSectionForm({ data }: { data: IntegrationsResponse['logging'] })
           smb: {
             host: smb.host,
             share: smb.share,
-            ...(smb.basePath ? { basePath: smb.basePath } : {}),
+            basePath: smb.basePath,
             ...(smb.domain ? { domain: smb.domain } : {}),
             username: smb.username,
             ...(smb.password ? { password: smb.password } : {}),
@@ -672,7 +672,7 @@ function LoggingSectionForm({ data }: { data: IntegrationsResponse['logging'] })
           s3: {
             bucket: s3.bucket,
             region: s3.region,
-            ...(s3.prefix ? { prefix: s3.prefix } : {}),
+            prefix: s3.prefix,
             credentialSource: s3.credentialSource,
             ...(s3.credentialSource === 'ROLE_ARN' && s3.roleArn ? { roleArn: s3.roleArn } : {}),
             ...(s3.credentialSource === 'ACCESS_KEYS' && s3.accessKeyId
@@ -757,7 +757,7 @@ function LoggingSectionForm({ data }: { data: IntegrationsResponse['logging'] })
               onChange={(e) => setSmb((f) => ({ ...f, share: e.target.value }))}
             />
           </Field>
-          <Field label="Base path (optional)">
+          <Field label="Log path (base directory)">
             <input
               className={inputClass}
               value={smb.basePath}
@@ -805,7 +805,7 @@ function LoggingSectionForm({ data }: { data: IntegrationsResponse['logging'] })
               onChange={(e) => setS3((f) => ({ ...f, region: e.target.value }))}
             />
           </Field>
-          <Field label="Key prefix (optional)">
+          <Field label="Log path (key prefix)">
             <input
               className={inputClass}
               value={s3.prefix}

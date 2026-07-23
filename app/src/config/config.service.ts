@@ -44,6 +44,12 @@ const envSchema = z.object({
   // AWS (no-reply@avroassets.com, stakeholder decision 2026-07-17). Unset
   // locally: the email step logs and skips instead of calling SES.
   NOTIFY_FROM_EMAIL: z.email().optional(),
+  // CloudWatch log-group prefix — injected by the ECS task definition from
+  // the Terraform `log_prefix` so app and infra scope the SAME group family
+  // (stakeholder CR 2026-07-23 resolving the /asset-mgr vs /ecs/asset-mgmt
+  // mismatch). Groups are `${prefix}/app` (container stdout, infra-created)
+  // and `${prefix}/audit` (app-provisioned, fixed 1-year retention).
+  LOG_GROUP_PREFIX: z.string().min(1).optional(),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;
@@ -135,6 +141,13 @@ export class ConfigService {
   /** AWS region (ECS-injected; local fallback for offline presigning). */
   get awsRegion(): string {
     return this.env.AWS_REGION ?? 'us-east-1';
+  }
+
+  /** CloudWatch log-group prefix (D§18): Terraform-injected in AWS so the
+   *  app addresses the groups the awslogs driver actually writes to;
+   *  environment-derived fallback for local dev. */
+  get logGroupPrefix(): string {
+    return this.env.LOG_GROUP_PREFIX ?? `/asset-mgr/${this.environmentName}`;
   }
 
   /** Digest sender address (FR-143); null disables email sending (local). */

@@ -381,6 +381,7 @@ describe('First-run setup wizard — guided flow (P8-09, FR-183)', () => {
             s3: {
               bucket: `${RUN}-logs`,
               region: 'us-east-1',
+              prefix: 'asset-mgr/logs',
               credentialSource: 'TASK_ROLE',
             },
           })
@@ -398,6 +399,7 @@ describe('First-run setup wizard — guided flow (P8-09, FR-183)', () => {
             smb: {
               host: 'files.example.test',
               share: 'logs',
+              basePath: 'asset-mgr\\logs',
               username: 'svc-logs',
               password: `${RUN}-fixture-smb-material`,
             },
@@ -409,6 +411,19 @@ describe('First-run setup wizard — guided flow (P8-09, FR-183)', () => {
       } finally {
         spy.mockRestore();
       }
+
+      // The log path is REQUIRED for external destinations (stakeholder CR
+      // 2026-07-23): S3 without a key prefix is rejected at validation.
+      await agent
+        .post('/api/v1/setup/steps/logging')
+        .set(XRW)
+        .send({
+          destination: 'S3',
+          retentionDays: 90,
+          s3: { bucket: `${RUN}-logs`, region: 'us-east-1', credentialSource: 'TASK_ROLE' },
+        })
+        .expect(400);
+
       // Leave CloudWatch configured for the remainder of the flow.
       await agent
         .post('/api/v1/setup/steps/logging')

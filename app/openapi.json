@@ -6845,6 +6845,7 @@
                       },
                       "basePath": {
                         "type": "string",
+                        "minLength": 1,
                         "maxLength": 500
                       },
                       "domain": {
@@ -6860,6 +6861,7 @@
                     "required": [
                       "host",
                       "share",
+                      "basePath",
                       "username"
                     ],
                     "additionalProperties": false
@@ -6886,6 +6888,7 @@
                       },
                       "prefix": {
                         "type": "string",
+                        "minLength": 1,
                         "maxLength": 500
                       },
                       "credentialSource": {
@@ -6909,6 +6912,7 @@
                     "required": [
                       "bucket",
                       "region",
+                      "prefix",
                       "credentialSource"
                     ],
                     "additionalProperties": false
@@ -7701,6 +7705,7 @@
               },
               "basePath": {
                 "type": "string",
+                "minLength": 1,
                 "maxLength": 500
               },
               "domain": {
@@ -7721,6 +7726,7 @@
             "required": [
               "host",
               "share",
+              "basePath",
               "username"
             ],
             "additionalProperties": false
@@ -7740,6 +7746,7 @@
               },
               "prefix": {
                 "type": "string",
+                "minLength": 1,
                 "maxLength": 500
               },
               "credentialSource": {
@@ -7767,7 +7774,8 @@
             },
             "required": [
               "bucket",
-              "region"
+              "region",
+              "prefix"
             ],
             "additionalProperties": false
           }
@@ -7811,6 +7819,7 @@
                   },
                   "basePath": {
                     "type": "string",
+                    "minLength": 1,
                     "maxLength": 500
                   },
                   "domain": {
@@ -7826,6 +7835,7 @@
                 "required": [
                   "host",
                   "share",
+                  "basePath",
                   "username"
                 ],
                 "additionalProperties": false
@@ -7852,6 +7862,7 @@
                   },
                   "prefix": {
                     "type": "string",
+                    "minLength": 1,
                     "maxLength": 500
                   },
                   "credentialSource": {
@@ -7875,6 +7886,7 @@
                 "required": [
                   "bucket",
                   "region",
+                  "prefix",
                   "credentialSource"
                 ],
                 "additionalProperties": false

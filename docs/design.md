@@ -1,10 +1,12 @@
 # Asset Management Application — Design Document
 
-**Document version:** 1.4
+**Document version:** 1.5
 **Status:** Baseline for implementation
-**Based on:** Requirements Document v1.7
-**Supersedes:** v1.3 (based on Requirements v1.6)
+**Based on:** Requirements Document v1.8
+**Supersedes:** v1.4 (based on Requirements v1.7)
 **Audience:** Development team, DevOps, security reviewer
+
+**Revision summary (v1.4 → v1.5):** rebases on Requirements v1.8 (stakeholder CR 2026-07-23 — unified log directory). §18 amendments only: CloudWatch group names are derived from the deployment-injected `LOG_GROUP_PREFIX` (Terraform `log_prefix`; canonical prod `/ecs/asset-mgmt`, dev `/ecs/asset-mgmt-dev`, local fallback `/asset-mgr/<env>`) as `<prefix>/app` and `<prefix>/audit` — closing the app-vs-infra group naming mismatch; the log-export job writes per-type files `<type>/<YYYY>/<MM>/<type>-YYYY-MM-DD.ndjson.gz` (`audit` plus application events split by pino level into `debug`/`info`/`warn`/`error`) under the required administrator-defined log path. Changelog in §26.
 
 **Revision summary (v1.3 → v1.4):** rebases the design on Requirements v1.7 (stack modernization, TEC-003). Version updates only — no architectural, schema-shape, or API changes: backend **Node.js 24 LTS + NestJS 11**; ORM **Prisma 7** (pure-TypeScript engine, `@prisma/adapter-pg` driver adapter, `moduleFormat` pinned for the NestJS CJS build); database **PostgreSQL 18 on RDS** (§5.1, §15.3 — note native `uuidv7()` is now available and used for UUID PK defaults); frontend **React 19 + Vite (latest stable) + Tailwind CSS 4**; validation **zod 4**; container images `node:24-alpine` build → distroless `nodejs24-debian13` runtime (§14; debian13 approved 2026-07-17, see §25); Terraform floor **≥ 1.12** (§16); integration suite runs against a Postgres 18 container (§19). Changelog in §25.
 
@@ -879,12 +881,12 @@ Branch protection on `main`: required status checks (all app-ci jobs), required 
 
 ## 18. Observability
 
-- **Logs:** pino structured JSON → stdout → CloudWatch Logs. Two log groups (v1.2): the **application** group (`/ecs/asset-mgmt/app`), retention configurable per FR-182 #5 (default 90 days, applied by the application), and the **audit** group (`/ecs/asset-mgmt/audit`), fixed 1-year retention (NFR-206). Every request logged with `traceId`, user ID, route template, status, latency; levels, redaction, and exception capture per §4.2 (NFR-225); secrets and attachment content never logged.
+- **Logs:** pino structured JSON → stdout → CloudWatch Logs. Two log groups (v1.2; naming derivation v1.5): the **application** group (`<LOG_GROUP_PREFIX>/app` — canonical prod `/ecs/asset-mgmt/app`), retention configurable per FR-182 #5 (default 90 days, applied by the application), and the **audit** group (`<LOG_GROUP_PREFIX>/audit`), fixed 1-year retention (NFR-206). The prefix is injected into the task definition by Terraform (`log_prefix`, dev `/ecs/asset-mgmt-dev`) so application provisioning/export and infrastructure address one group family; local dev falls back to `/asset-mgr/<env>`. Every request logged with `traceId`, user ID, route template, status, latency; levels, redaction, and exception capture per §4.2 (NFR-225); secrets and attachment content never logged.
 - **App-level metrics (NFR-226):** EMF-emitted per-route-group latency (p50/p95/p99) and request counts; metric filter on `error`+`fatal` rate with an alarm (NFR-225 #7).
 - **Metrics/alarms (SNS → admin email):** ALB 5xx rate > 5% over 5 min; target unhealthy; ECS running count < desired; RDS CPU > 80% (15 min), free storage < 4 GB; app error-rate alarm; metric filters on `notification_job_failed`, `workspace_sync_failed` (3 consecutive), and `log_export_failed` (3 consecutive — NFR-227 #4); Lambda scan errors.
 - **Dashboards:** one CloudWatch dashboard: ALB requests/latency/5xx, app-level p95 latency per route group and error rate, ECS CPU/mem, RDS connections/CPU/storage.
 
-**Log export job (FR-182 / NFR-227) *(new in v1.2)*.** When an external destination is configured, a daily job (00:30 UTC, advisory-locked) exports the previous UTC day per log group: `FilterLogEvents`/`GetLogEvents` over the day's window → compressed NDJSON (`application-YYYY-MM-DD.ndjson.gz`, `audit-YYYY-MM-DD.ndjson.gz`) → written to the FR-182 folder structure via the S3 SDK (with SSE requested) or the SMB client. Idempotence is name-based: a day whose file already exists at the destination is skipped; each run walks back from yesterday to the last exported day (bounded by local retention) for catch-up. Failures log at `error`, surface in the Logging settings section with the last successful export time, and feed the `log_export_failed` metric.
+**Log export job (FR-182 / NFR-227) *(new in v1.2; layout amended v1.5 per the 2026-07-23 CR)*.** When an external destination is configured, a daily job (00:30 UTC, advisory-locked) rotates the previous UTC day into the administrator-defined log path (required S3 key prefix / SMB base directory), **one folder per log type**: `FilterLogEvents` over the day's window → audit-group events to `audit/<YYYY>/<MM>/audit-YYYY-MM-DD.ndjson.gz`, application-group events split by pino level (`trace`→`debug`, `fatal`→`error`, unparseable→`info`) to `debug|info|warn|error/<YYYY>/<MM>/<type>-YYYY-MM-DD.ndjson.gz` — compressed NDJSON via the S3 SDK (SSE requested) or the SMB client. Idempotence is name-based: a day whose full type-file set exists at the destination is skipped (every type file is written every day, empty when the day had no events of that type — the walk-back terminator); each run walks back from yesterday to the last exported day (bounded by local retention) for catch-up. Failures log at `error`, surface in the Logging settings section with the last successful export time, and feed the `log_export_failed` metric.
 
 ---
 
@@ -1002,3 +1004,14 @@ Rebase on Requirements v1.7 (stack modernization — see its §22). Version upda
 7. **§15.3** — RDS engine version PostgreSQL 18 (`db.t4g.micro` and all other parameters unchanged).
 8. **§19** — integration suite runs against a **Postgres 18** service container.
 9. All PostgreSQL-specific mechanisms the design depends on (CITEXT, partial/expression indexes, advisory locks, `ON CONFLICT` dedupe, `connect-pg-simple` sessions) are unchanged in PostgreSQL 18.
+
+---
+
+## 26. Changelog — v1.4 → v1.5
+
+Rebase on Requirements v1.8 (stakeholder CR 2026-07-23 — unified log directory; see its §23). §18 amendments only; no schema or API-shape changes beyond the required log-path fields already carried by FR-182 #2.
+
+1. **Header/§1** — rebased on Requirements v1.8.
+2. **§18 Logs** — group names are derived from the deployment-injected `LOG_GROUP_PREFIX` (Terraform `log_prefix`) as `<prefix>/app` and `<prefix>/audit`; canonical prod values unchanged (`/ecs/asset-mgmt/*`), dev `/ecs/asset-mgmt-dev/*`, local fallback `/asset-mgr/<env>/*`. This closes the previously flagged mismatch where the application provisioned/exported `/asset-mgr/<env>/application|audit` while the awslogs driver and task-role policy used `/ecs/asset-mgmt*`.
+3. **§18 Log export job** — per-type destination layout under the required administrator-defined log path: `audit/`, plus application events split by pino level into `debug/`, `info/`, `warn/`, `error/`; file names `<type>-YYYY-MM-DD.ndjson.gz`; every type file written every day (empty files are the walk-back terminator). Catch-up, SSE, failure alarming unchanged.
+4. **§16 (informative)** — the ECS task definition passes `LOG_GROUP_PREFIX = var.log_prefix` to the container; the shared runtime-policy template's log statements were already scoped to `log_prefix` and are unchanged.

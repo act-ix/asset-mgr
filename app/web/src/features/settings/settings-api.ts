@@ -66,7 +66,8 @@ export type LogDestination = 'CLOUDWATCH' | 'SMB' | 'S3';
 export interface SmbConfig {
   host: string;
   share: string;
-  basePath?: string;
+  /** Log path (base directory) — required: all log-type folders live under it. */
+  basePath: string;
   domain?: string;
   username: string;
   password?: string; // write-only
@@ -75,7 +76,8 @@ export interface SmbConfig {
 export interface S3Config {
   bucket: string;
   region: string;
-  prefix?: string;
+  /** Log path (key prefix) — required: all log-type folders live under it. */
+  prefix: string;
   credentialSource: 'TASK_ROLE' | 'ROLE_ARN' | 'ACCESS_KEYS';
   roleArn?: string;
   accessKeyId?: string;

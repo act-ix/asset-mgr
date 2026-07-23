@@ -1,10 +1,12 @@
 # Asset Management Application — Requirements Document
 
-**Document version:** 1.7
+**Document version:** 1.8
 **Status:** Baseline for implementation
-**Date:** 2026-07-17
-**Supersedes:** v1.6
+**Date:** 2026-07-23
+**Supersedes:** v1.7
 **Audience:** Development team, DevOps, security reviewer, business stakeholders
+
+**Revision summary (v1.7 → v1.8):** amends the external-logging layout per stakeholder change request (2026-07-23): all exported logs land in **one administrator-defined directory** ("log path" — now a **required** input for S3/SMB destinations, captured in the setup wizard's Logging step and editable in System Settings), with **each log type in its own folder** — `audit/` plus application events split by pino level into `debug/`, `info/`, `warn/`, `error/` — and the daily rotation job (NFR-227) depositing each day's files into that structure. FR-182 #2/#4, NFR-227 #2, and the FR-183 Logging step are amended; the FR-182 #4 `asset-mgr/<environment>/application|audit` structure is superseded. Additionally resolves the log-group naming mismatch: the application derives its CloudWatch group names (`<prefix>/app`, `<prefix>/audit`) from the deployment-injected `LOG_GROUP_PREFIX` (Terraform's `log_prefix`), so app and infrastructure address a single group family. Full changelog in §23.
 
 **Revision summary (v1.6 → v1.7):** modernizes the committed stack to the most recent stable releases per stakeholder change request, and records the policy as **TEC-003 (new)**: pin to the latest stable release of each component at development start (Node.js on the latest **LTS** line; PostgreSQL on the latest major supported by Amazon RDS). Concrete changes in TEC-002: **Node.js 20 LTS → 24 LTS**, **NestJS 10 → 11**, **Prisma 5 → 7** (pure-TypeScript engine with the `@prisma/adapter-pg` driver adapter), **PostgreSQL 16 → 18** on RDS, **React 18 → 19**, **Tailwind CSS → 4**, **zod → 4**, Terraform floor raised from ≥ 1.7 to ≥ 1.12. DEC-05 and DEC-06 amended to reference TEC-003 rather than hard-coding versions. No functional requirements change. Full changelog in §22.
 
@@ -66,6 +68,7 @@
 - [20. Changelog — v1.4 → v1.5](#20-changelog--v14--v15)
 - [21. Changelog — v1.5 → v1.6](#21-changelog--v15--v16)
 - [22. Changelog — v1.6 → v1.7](#22-changelog--v16--v17)
+- [23. Changelog — v1.7 → v1.8](#23-changelog--v17--v18)
 
 ---
 
@@ -474,9 +477,9 @@ This matrix is the **authoritative** statement of role capabilities; any narrati
 **FR-182 — External logging destination** *(new in v1.2)*. System Settings shall include a **Logging** section (App Admin only) that configures where application and audit logs are shipped for long-term storage:
 
 1. **Destination type** selector: `Default Logging — CloudWatch` (default), `SMB file share`, or `AWS S3 bucket`. The destination is first selected as a **required step of the first-run setup workflow (FR-183)** and remains editable here afterwards.
-2. **SMB:** selecting SMB opens a dialog capturing host, share name, base path (optional), domain (optional), username, and password (write-only). **S3:** selecting S3 opens a dialog capturing bucket name, region, key prefix (optional), and credentials — the user may **reuse the deployment's task role or AWS credentials captured earlier in setup (FR-183)**, supply an IAM role ARN the task role may assume, or enter a separate access key ID + secret access key (write-only).
+2. **SMB:** selecting SMB opens a dialog capturing host, share name, **log path (base directory — required, v1.8)**, domain (optional), username, and password (write-only). **S3:** selecting S3 opens a dialog capturing bucket name, region, **log path (key prefix — required, v1.8)**, and credentials — the user may **reuse the deployment's task role or AWS credentials captured earlier in setup (FR-183)**, supply an IAM role ARN the task role may assume, or enter a separate access key ID + secret access key (write-only).
 3. Destination credentials shall be stored in AWS Secrets Manager (never the database), masked after save, and never returned in full by any API — the same rules as FR-180 #1/#2. A **"Test connection"** action shall verify reachability, authentication, and write permission by writing and removing a probe file/object.
-4. On successful configuration — and on any export run that finds them missing — the system shall create the destination folder structure: `<base path or prefix>/asset-mgr/<environment>/application/<YYYY>/<MM>/` and `<base path or prefix>/asset-mgr/<environment>/audit/<YYYY>/<MM>/`.
+4. *(amended v1.8 — stakeholder CR 2026-07-23)* On successful configuration — and on any export run that finds them missing — the system shall create the destination folder structure: **all logs live under the single administrator-defined log path, with one folder per log type** — `<log path>/<type>/<YYYY>/<MM>/` for `type` ∈ `audit`, `debug`, `info`, `warn`, `error` (audit-group events file under `audit/`; application events file by pino level, with `trace` folding into `debug` and `fatal` into `error`; events without a parseable level default to `info`).
 5. **Local retention (destination = `None`):** the section shall expose a retention setting, in days, for the application CloudWatch log group — default **90 days**. This setting governs application logs only; the audit CloudWatch log group remains at NFR-206's 1-year retention, and audit rows remain in the append-only `audit_log` table per NFR-206/NFR-207 regardless of log-group retention.
 6. Network reachability of an SMB endpoint from the private app subnets (site-to-site VPN, Direct Connect, or peering) is an infrastructure prerequisite outside the application; the "Test connection" action is the validation gate and shall present a clear failure message when the host is unreachable.
 7. All changes in this section are audited per FR-181 (credential values logged as "changed" only). Rotation/export behavior is specified in NFR-227.
@@ -494,7 +497,7 @@ This matrix is the **authoritative** statement of role capabilities; any narrati
    - **Environment check** *(read-only, required)*: verifies Secrets Manager access and task-role permissions, and reports which backing services (database, S3) are already reachable; failures show remediation hints rather than raw errors (NFR-215).
    - **Database** *(required)*: PostgreSQL connection configuration per FR-180 #2 (host, port, database name, username, password, SSL mode) with "Test connection" validation. If the schema is absent or out of date (e.g., the administrator points at a fresh database), the wizard asks permission to **initialize or upgrade it automatically** by running the versioned migrations (FR-184 #3); if declined, it lists the migration steps for out-of-band execution and re-validates. Provisioning the RDS instance itself remains an infrastructure (Terraform) action, stated explicitly in the UI. Completing this step moves in-session setup state into the database.
    - **Object storage — S3** *(required)*: the administrator either **identifies an existing S3 bucket** for all file/object storage (attachment images, photos, PDFs, receipts, certificates — FR-120–123, FR-184 #2) or **authorizes the application to create and configure one automatically** where credentials allow, applying the INF-307 controls (block public access, SSE-KMS, versioning, TLS-only policy, lifecycle rules). Credential options mirror FR-182 #2 (reuse the deployment's task role or credentials entered earlier, or enter separate ones); a probe write/read/delete validates the bucket before proceeding.
-   - **Logging destination** *(required)*: the user must select one of — **Default Logging (CloudWatch)**, where the application dynamically provisions or verifies its CloudWatch log groups and applies the configured retention on installation (idempotent with any groups pre-created by Terraform); **AWS S3**, capturing bucket, region, and prefix, with the credential options of FR-182 #2 including reuse of credentials entered earlier in setup; or **SMB**, capturing host, share, path, and authentication per FR-182 #2. Folder/log-group provisioning per FR-182 #4 runs on step completion.
+   - **Logging destination** *(required)*: the user must select one of — **Default Logging (CloudWatch)**, where the application dynamically provisions or verifies its CloudWatch log groups and applies the configured retention on installation (idempotent with any groups pre-created by Terraform); **AWS S3**, capturing bucket, region, and the **required log path (key prefix)**, with the credential options of FR-182 #2 including reuse of credentials entered earlier in setup; or **SMB**, capturing host, share, the **required log path (base directory)**, and authentication per FR-182 #2. *(v1.8: for external destinations the administrator **must define the log path** — the single directory all per-type log folders live under.)* Folder/log-group provisioning per FR-182 #4 runs on step completion.
    - **Single sign-on** *(required)*: the administrator shall establish **at least one** SSO provider — Google or Microsoft. The step presents the two providers as a selection; choosing one navigates to a **dedicated, provider-specific setup page** containing:
      - **Step-by-step configuration instructions** for that provider's console — Google: creating an OAuth 2.0 client in Google Cloud Console (consent screen, application type, authorized origins); Microsoft: creating an app registration in the Microsoft Entra admin center (supported account types, client secret creation) — including the **deployment-specific values the administrator must paste into the provider console**, displayed with copy buttons: the application's redirect/callback URL and origin.
      - **The input fields required to configure that provider in the application** — Google: client ID, client secret (write-only), optional hosted-domain (`hd`) restriction; Microsoft: tenant ID, client ID, client secret (write-only).
@@ -645,7 +648,7 @@ No personal data shall be sent to third-party AI providers (the FR-180 #1 keys a
 **NFR-227 — Log rotation and export to external destination** *(new in v1.2)*. Governs the behavior behind the FR-182 configuration:
 
 1. Logs are always emitted to stdout → CloudWatch Logs per NFR-222 regardless of destination configuration. The external destination is an additional long-term store fed by export; it never replaces CloudWatch as the live transport (the container filesystem is read-only and holds no log files).
-2. When an external destination is configured, a **daily rotation job** (scheduled after UTC midnight, advisory-locked like other jobs) shall export the previous UTC day's events from the application and audit log groups as compressed NDJSON files — `application-YYYY-MM-DD.ndjson.gz` and `audit-YYYY-MM-DD.ndjson.gz` — deposited into the FR-182 folder structure for that year/month.
+2. *(amended v1.8 — stakeholder CR 2026-07-23)* When an external destination is configured, a **daily rotation job** (scheduled after UTC midnight, advisory-locked like other jobs) shall export the previous UTC day's events into the FR-182 #4 per-type folder structure under the administrator-defined log path: audit-group events as `audit/<YYYY>/<MM>/audit-YYYY-MM-DD.ndjson.gz`, and application-group events **split by level** into `debug/`, `info/`, `warn/`, `error/` folders as `<type>/<YYYY>/<MM>/<type>-YYYY-MM-DD.ndjson.gz` — all compressed NDJSON.
 3. **Catch-up and idempotence:** each run exports every day since the last successful export (bounded by the log-group retention window) that lacks a file at the destination; file names are deterministic per day, and a day already present at the destination is skipped, so repeated runs produce no duplicates.
 4. **Failure handling:** export failures are logged at `error` (NFR-225), surfaced in the FR-182 Logging section with the last successful export time, and alarmed after 3 consecutive failed daily runs (extends the NFR-222 alarm inventory; mirrors the FR-171 sync-failure semantics).
 5. **Security:** S3 exports shall request server-side encryption on write; exported content inherits NFR-225 #6's redaction guarantees (no secrets, session identifiers, or tokens). Audit-log exports contain personal data (source IPs — NFR-207) and the destination is therefore part of the audit record's storage; the retention obligations of NFR-206/NFR-207 extend to exported copies.
@@ -1027,3 +1030,29 @@ Stakeholder change request (2026-07-17): use the most recent stable version of e
 - **Design v1.3:** §2 technology table, §5.1 schema heading, §10 container hardening (build/runtime images → `node:24-alpine` / distroless `nodejs24`), §15.3 RDS spec, and §19 integration-suite Postgres version updated. Rebased as Design v1.4.
 - **Tasks v1.3:** P0-02 (NestJS 11), P0-03 (React 19), P0-04 (`node:24-alpine`, Postgres 18 compose), P1-05 (RDS PostgreSQL 18) updated; estimates unchanged. Rebased as Tasks v1.4.
 - **Test plan v1.1:** integration-suite container version reference updated to Postgres 18. Rebased as Test plan v1.2.
+
+---
+
+## 23. Changelog — v1.7 → v1.8
+
+Stakeholder change request (2026-07-23): unified log directory with per-type folders, a required log path, and daily rotation into it.
+
+### Changed requirements
+
+- **FR-182 #2** — the SMB base path and S3 key prefix are renamed **log path** and become **required** (were optional): every external destination must name the single directory logs are sent to.
+- **FR-182 #4** — destination folder structure superseded: `<log path>/<type>/<YYYY>/<MM>/` for `type` ∈ `audit`, `debug`, `info`, `warn`, `error` (was `<base>/asset-mgr/<environment>/application|audit/<YYYY>/<MM>/`). Application events file by pino level (`trace`→`debug`, `fatal`→`error`, unparseable→`info`); audit-group events file under `audit/`.
+- **NFR-227 #2** — daily rotation exports per-type files `<type>/<YYYY>/<MM>/<type>-YYYY-MM-DD.ndjson.gz` into that structure (was two files, `application-…`/`audit-…`). Catch-up, idempotence, failure alarming (#3–#6) unchanged; every type file is written every day (empty when no events), preserving the name-based walk-back terminator.
+- **FR-183 Logging step** — the wizard **requires the log path** for S3 (key prefix) and SMB (base directory) destinations before the step can be validated.
+
+### Implementation notes (informative)
+
+- Resolves the flagged log-group naming mismatch: the application now derives its CloudWatch group names (`<prefix>/app`, `<prefix>/audit`) from the deployment-injected `LOG_GROUP_PREFIX` (Terraform's `log_prefix`, canonical prod value `/ecs/asset-mgmt` per D§18), so provisioning, export, and the generated runtime IAM policy address the same group family the awslogs driver writes to. Locally the prefix falls back to `/asset-mgr/<env>`.
+
+### Non-changes
+
+- CloudWatch remains the always-on live transport (NFR-227 #1); the audit group's fixed 1-year retention and the application group's settings-driven retention (FR-182 #5) are unchanged; write-only credential handling (FR-182 #3) is unchanged.
+
+### Impact on other baselines
+
+- **Design v1.4:** §18 log-export job layout and group-name derivation updated. Rebased as Design v1.5.
+- **Test plan v1.2:** FR-182/NFR-227 rows updated to the per-type evidence. Rebased as Test plan v1.3.

@@ -406,6 +406,13 @@ test('deferrable steps skip and the review page gates completion until ready (FR
   await page.getByLabel('Bucket name').fill('fixture-assets');
   await page.getByRole('button', { name: 'Verify bucket' }).click();
   await page.getByRole('button', { name: 'Continue' }).click(); // → logging
+  // External destinations require the log path (stakeholder CR 2026-07-23):
+  // S3 without a key prefix keeps provisioning disabled.
+  await page.getByLabel('CloudWatch + S3 export').check();
+  await expect(page.getByRole('button', { name: 'Validate & provision' })).toBeDisabled();
+  await page.getByLabel('Log path (key prefix)').fill('asset-mgr/logs');
+  await expect(page.getByRole('button', { name: 'Validate & provision' })).toBeEnabled();
+  await page.getByLabel('CloudWatch only').check();
   await page.getByRole('button', { name: 'Validate & provision' }).click();
   await page.getByRole('button', { name: 'Continue' }).click(); // → sso
 

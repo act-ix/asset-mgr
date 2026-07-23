@@ -300,6 +300,11 @@ resource "aws_ecs_task_definition" "app" {
         { name = "ATTACHMENTS_BUCKET", value = var.attachments_bucket_name },
         # Digest sender identity (FR-143, D§10 step 3) — non-secret.
         { name = "NOTIFY_FROM_EMAIL", value = var.notify_from_email },
+        # Log-group prefix (D§18, stakeholder CR 2026-07-23): the app derives
+        # its group names (`${prefix}/app`, `${prefix}/audit`) from this so
+        # provisioning/export address the same family the awslogs driver and
+        # the task-role policy are scoped to.
+        { name = "LOG_GROUP_PREFIX", value = var.log_prefix },
       ]
 
       secrets = [

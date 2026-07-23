@@ -191,23 +191,23 @@ export class SetupProvisioners {
   }
 
   private async logGroupsCheck(): Promise<CheckResult> {
-    const env = this.config.environmentName;
+    // Group names derive from the deployment-injected prefix (D§18) so this
+    // check inspects the same family Terraform creates and awslogs writes to.
+    const prefix = this.config.logGroupPrefix;
     try {
       const { CloudWatchLogsClient, DescribeLogGroupsCommand } =
         await import('@aws-sdk/client-cloudwatch-logs');
       const res = await new CloudWatchLogsClient({}).send(
-        new DescribeLogGroupsCommand({ logGroupNamePrefix: `/asset-mgr/${env}/` }),
+        new DescribeLogGroupsCommand({ logGroupNamePrefix: `${prefix}/` }),
       );
       const names = (res.logGroups ?? []).map((g) => g.logGroupName);
-      const missing = ['application', 'audit'].filter(
-        (kind) => !names.includes(`/asset-mgr/${env}/${kind}`),
-      );
+      const missing = ['app', 'audit'].filter((kind) => !names.includes(`${prefix}/${kind}`));
       return missing.length === 0
         ? {
             id: 'log-groups',
             label: 'CloudWatch log groups',
             status: 'ok',
-            detail: 'application and audit log groups exist',
+            detail: 'app and audit log groups exist',
           }
         : {
             id: 'log-groups',

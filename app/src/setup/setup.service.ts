@@ -575,7 +575,7 @@ export class SetupService {
           ? `arn:aws:secretsmanager:${this.config.awsRegion}:${'REPLACE_WITH_ACCOUNT_ID'}:secret:${this.config.secretsPrefix}/*`
           : 'REPLACE_WITH_SECRET_ARN_PREFIX',
         region: this.config.awsRegion,
-        logPrefix: `/asset-mgr/${this.config.environmentName}`,
+        logPrefix: this.config.logGroupPrefix,
       }),
       revocation: [
         'The one-time setup token has been invalidated and its secret can be deleted.',

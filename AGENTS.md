@@ -8,10 +8,10 @@ The baselined documents govern all work. If code and docs disagree, the docs win
 
 | Document | Version | Governs |
 |---|---|---|
-| `docs/requirements.md` | v1.7 | What to build (FR/NFR/INF/IAC/CI/TEC IDs, AC-01…AC-14, DEC-01…DEC-07) |
-| `docs/design.md` | v1.4 | How to build it (schema D§5, API D§6, auth D§7, setup workflow D§13a) |
+| `docs/requirements.md` | v1.8 | What to build (FR/NFR/INF/IAC/CI/TEC IDs, AC-01…AC-14, DEC-01…DEC-07) |
+| `docs/design.md` | v1.5 | How to build it (schema D§5, API D§6, auth D§7, setup workflow D§13a) |
 | `docs/tasks.md` | v1.4 | Work breakdown (P0-xx…P10-xx), dependencies, per-task acceptance criteria |
-| `docs/testplan.md` | v1.2 | Requirement → test traceability matrix; M5 evidence procedure |
+| `docs/testplan.md` | v1.3 | Requirement → test traceability matrix; M5 evidence procedure |
 
 Precedence within requirements: the FR-165 role matrix is authoritative over any narrative text; Design §5 is the authoritative schema (Requirements §13 is informative only).
 

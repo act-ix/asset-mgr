@@ -169,7 +169,9 @@ const smbFieldsSchema = z
   .object({
     host: z.string().trim().min(1).max(255),
     share: z.string().trim().min(1).max(255),
-    basePath: z.string().trim().max(500).optional(),
+    /** Base directory all log-type folders live under — REQUIRED
+     *  (stakeholder CR 2026-07-23: one directory, per-type subfolders). */
+    basePath: z.string().trim().min(1).max(500),
     domain: z.string().trim().max(255).optional(),
     username: z.string().trim().min(1).max(255),
     password: z.string().min(1).max(500).optional(), // write-only
@@ -180,7 +182,9 @@ const s3FieldsSchema = z
   .object({
     bucket: z.string().trim().min(3).max(255),
     region: z.string().trim().min(1).max(64),
-    prefix: z.string().trim().max(500).optional(),
+    /** Key prefix all log-type folders live under — REQUIRED
+     *  (stakeholder CR 2026-07-23: one directory, per-type subfolders). */
+    prefix: z.string().trim().min(1).max(500),
     credentialSource: z.enum(S3_CREDENTIAL_SOURCES).default('TASK_ROLE'),
     roleArn: z.string().trim().max(2048).optional(),
     accessKeyId: z.string().trim().max(128).optional(),
