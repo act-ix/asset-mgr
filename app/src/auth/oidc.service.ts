@@ -4,6 +4,7 @@ import * as oidc from 'openid-client';
 import { AppProblem, PROBLEM_TYPES } from '../common/errors/problem';
 import { logger } from '../common/logging/logger';
 import { ConfigService } from '../config/config.service';
+import { PrismaService } from '../prisma/prisma.service';
 import { UsersService } from '../users/users.service';
 import { IdpConfigService, IdpName } from './idp-config.service';
 import type { AppSession } from './session.types';
@@ -55,6 +56,7 @@ export class OidcService {
     private readonly idpConfig: IdpConfigService,
     private readonly users: UsersService,
     private readonly config: ConfigService,
+    private readonly prisma: PrismaService,
     @Inject(OIDC_LIB) private readonly lib: OidcLib,
   ) {}
 
@@ -179,6 +181,15 @@ export class OidcService {
     // report and stop. No user is upserted and the session is untouched.
     if (pre.validate) {
       logger.info({ event: 'idp_validate_ok', idp }, 'identity provider validated');
+      // Server-side marker of the successful round-trip: the setup wizard's
+      // automatic orchestrator resumes only against this record, never the
+      // client's word alone (P8-10, D§13a).
+      await this.prisma.query(
+        `INSERT INTO app_settings (key, value, updated_at)
+         VALUES ('idp_validation', $1::jsonb, now())
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+        [JSON.stringify({ idp, validatedAt: new Date().toISOString() })],
+      );
       return 'validate';
     }
 

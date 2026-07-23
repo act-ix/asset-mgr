@@ -29,6 +29,12 @@ variable "app_image_tag" {
   default     = "p1-07-placeholder"
 }
 
+variable "setup_role_arn" {
+  description = "Assumable role for automatic first-run setup (FR-183 #7, D§13a). Set with -var for the setup window; return to null and re-apply to revoke."
+  type        = string
+  default     = null
+}
+
 variable "scanner_image_tag" {
   description = "ClamAV scanner image tag (P5-02). Pinned here at create time only — weekly definition rebuilds update the function code directly (scanner-image.yml) and Terraform ignores image_uri drift. Empty = repo/role only, no function (bootstrap before the first image push)."
   type        = string
@@ -131,6 +137,8 @@ module "ecs" {
   # D§18's canonical /ecs/asset-mgmt/* names belong to prod; dev is
   # suffixed because both envs share one account (P1-11).
   log_prefix = "/ecs/asset-mgmt-dev"
+
+  setup_role_arn = var.setup_role_arn
 }
 
 module "observability" {

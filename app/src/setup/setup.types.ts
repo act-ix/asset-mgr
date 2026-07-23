@@ -36,6 +36,27 @@ export interface SetupStepRecord {
   updatedAt: string;
 }
 
+/** Automatic-mode orchestrator position (P8-10, D§13a): pause-at-SSO,
+ *  resume-on-validate. Null/absent in guided mode. */
+export type AutomaticState = 'waiting_for_sso' | 'resumed' | null;
+
+/** Completion-page payload (P8-10, FR-183 #8): per-step report, generated
+ *  runtime policy, revocation instructions. Stored in setup_state at
+ *  completion so the page survives reloads. Never contains secrets. */
+export interface CompletionReport {
+  completedAt: string;
+  steps: Array<{
+    step: SetupStep;
+    status: SetupStepStatus;
+    actor: SetupActor;
+    summary: string | null;
+    output: string | null;
+  }>;
+  verification: Array<{ check: string; ok: boolean; detail: string }>;
+  policy: Record<string, unknown>;
+  revocation: string[];
+}
+
 export interface SetupState {
   mode: SetupMode | null;
   steps: Partial<Record<SetupStep, SetupStepRecord>>;
@@ -43,6 +64,8 @@ export interface SetupState {
    *  exactly once at completion. */
   boundUserId: string | null;
   completedAt: string | null;
+  automaticState?: AutomaticState;
+  completionReport?: CompletionReport | null;
 }
 
 export const EMPTY_STATE: SetupState = {

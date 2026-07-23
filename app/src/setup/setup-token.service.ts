@@ -38,7 +38,12 @@ export class SetupTokenService {
       if (parsed.token.length === 0) return null; // invalidated marker
       return { token: parsed.token, issuedAt: parsed.issuedAt };
     } catch {
-      return null;
+      // Terraform writes the secret as the bare random_password string
+      // (observability module, D§16); the version's write time — surfaced
+      // as the secret metadata's updatedAt — anchors the 72-hour expiry.
+      // Regenerating: `terraform apply -replace=...random_password.setup_token`.
+      const meta = await this.secrets.metadata(SETUP_TOKEN_SECRET_NAME);
+      return { token: raw, issuedAt: meta.updatedAt ?? new Date(0).toISOString() };
     }
   }
 

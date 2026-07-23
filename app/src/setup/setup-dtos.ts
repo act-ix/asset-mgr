@@ -38,6 +38,57 @@ export const setupObjectStorageSchema = z
 
 export const setupStatusSchema = z.object({ setupMode: z.boolean() }).strict();
 
+/** Temporary elevated credentials for automatic mode (P8-10, FR-183 #7):
+ *  either an assumable role ARN (preferred) or temporary access keys.
+ *  Values go to the in-process store only — never persisted or logged. */
+export const setupCredentialsSchema = z.union([
+  z
+    .object({
+      roleArn: z
+        .string()
+        .trim()
+        .regex(/^arn:aws:iam::\d{12}:role\/[\w+=,.@/-]+$/),
+    })
+    .strict(),
+  z
+    .object({
+      accessKeyId: z.string().trim().min(16).max(128),
+      secretAccessKey: z.string().trim().min(16).max(256),
+      sessionToken: z.string().trim().min(1).max(4096).optional(),
+    })
+    .strict(),
+]);
+
+export const setupCredentialsResultSchema = z
+  .object({
+    configured: z.boolean(),
+    source: z.enum(['ASSUMED_ROLE', 'ACCESS_KEYS']),
+    expiresAt: z.string(),
+  })
+  .strict();
+
+export const completionReportSchema = z
+  .object({
+    completedAt: z.string(),
+    steps: z.array(
+      z
+        .object({
+          step: z.string(),
+          status: z.enum(['pending', 'in_progress', 'passed', 'skipped', 'failed']),
+          actor: z.enum(['administrator', 'installer']),
+          summary: z.string().nullable(),
+          output: z.string().nullable(),
+        })
+        .strict(),
+    ),
+    verification: z.array(
+      z.object({ check: z.string(), ok: z.boolean(), detail: z.string() }).strict(),
+    ),
+    policy: z.record(z.string(), z.unknown()),
+    revocation: z.array(z.string()),
+  })
+  .strict();
+
 const checkResultSchema = z
   .object({
     id: z.string(),
@@ -75,5 +126,7 @@ export const setupDescriptionSchema = z
         current: z.boolean(),
       })
       .strict(),
+    automaticState: z.enum(['waiting_for_sso', 'resumed']).nullable(),
+    credentialsConfigured: z.boolean(),
   })
   .strict();

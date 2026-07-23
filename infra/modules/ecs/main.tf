@@ -206,111 +206,53 @@ resource "aws_iam_role" "task" {
   assume_role_policy = data.aws_iam_policy_document.ecs_tasks_assume.json
 }
 
-data "aws_iam_policy_document" "task" {
-  #checkov:skip=CKV_AWS_356:Resource "*" only where the API supports no resource ARN (SES send pre-identity, ssmmessages, PutMetricData namespace-conditioned)
-  #checkov:skip=CKV_AWS_111:SES send / ssmmessages / PutMetricData accept no resource-level scoping; everything else is ARN-scoped
-  # Attachments bucket, prefix-scoped (D§16): app reads/writes its own
-  # object prefixes only — no bucket-wide or account-wide S3.
-  statement {
-    sid = "AttachmentsObjects"
-    actions = [
-      "s3:GetObject",
-      "s3:PutObject",
-      "s3:DeleteObject",
-      "s3:GetObjectVersion",
-      "s3:DeleteObjectVersion",
-    ]
-    resources = [
-      "${var.attachments_bucket_arn}/attachments/*",
-      "${var.attachments_bucket_arn}/quarantine/*",
-    ]
-  }
+# Runtime task-role policy (D§16): rendered from runtime-policy.json.tftpl —
+# the SAME template the setup wizard's completion page populates with the
+# run's actual ARNs (FR-183 #8), so the IaC-applied and page-generated
+# policies cannot drift. A parity test in the app repo
+# (app/src/setup/policy-generator.spec.ts) fails CI if the bundled copy and
+# this file diverge. Change them together or not at all (AGENTS §8).
+#
+# Statement notes (formerly inline HCL comments):
+# - Attachments bucket prefix-scoped: app reads/writes its own object
+#   prefixes only — no bucket-wide or account-wide S3.
+# - Secrets: ARN-prefix-scoped read/put (D§13) + the RDS-managed credential.
+# - SES send / ssmmessages / PutMetricData accept no resource-level
+#   scoping; PutMetricData is namespace-conditioned (NFR-226).
+# - Log-group provisioning scoped to the design prefix (FR-183);
+#   log-export read per FR-182/NFR-227.
+locals {
+  runtime_policy = jsondecode(templatefile("${path.module}/runtime-policy.json.tftpl", {
+    attachments_bucket_arn    = var.attachments_bucket_arn
+    attachments_kms_key_arn   = var.attachments_kms_key_arn
+    secret_arn_prefix         = var.secret_arn_prefix
+    db_credentials_secret_arn = var.db_credentials_secret_arn
+    secrets_kms_key_arn       = var.secrets_kms_key_arn
+    region                    = local.region
+    account_id                = local.account_id
+    log_prefix                = var.log_prefix
+  }))
 
-  statement {
-    sid       = "AttachmentsList"
-    actions   = ["s3:ListBucket", "s3:GetBucketLocation"]
-    resources = [var.attachments_bucket_arn]
-  }
-
-  statement {
-    sid       = "AttachmentsKms"
-    actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
-    resources = [var.attachments_kms_key_arn]
-  }
-
-  # Secrets: ARN-prefix-scoped read/put (D§13 — System Settings writes
-  # secrets back); plus read of the RDS-managed DB credential.
-  statement {
-    sid = "AppSecrets"
-    actions = [
-      "secretsmanager:GetSecretValue",
-      "secretsmanager:DescribeSecret",
-      "secretsmanager:PutSecretValue",
-    ]
-    resources = [var.secret_arn_prefix, var.db_credentials_secret_arn]
-  }
-
-  statement {
-    sid       = "AppSecretsKms"
-    actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
-    resources = [var.secrets_kms_key_arn]
-  }
-
-  # SES send (FR-140 notifications; identity configured later).
-  statement {
-    sid       = "SesSend"
-    actions   = ["ses:SendEmail", "ses:SendRawEmail"]
-    resources = ["*"]
-  }
-
-  # FR-183 CloudWatch provisioning, scoped to the design prefix (D§16).
-  statement {
-    sid = "LogGroupProvisioning"
-    actions = [
-      "logs:CreateLogGroup",
-      "logs:PutRetentionPolicy",
-      "logs:DescribeLogGroups",
-    ]
-    resources = ["arn:aws:logs:${local.region}:${local.account_id}:log-group:${var.log_prefix}/*"]
-  }
-
-  # Log export job reads events (FR-182/NFR-227).
-  statement {
-    sid       = "LogExportRead"
-    actions   = ["logs:GetLogEvents", "logs:FilterLogEvents"]
-    resources = ["arn:aws:logs:${local.region}:${local.account_id}:log-group:${var.log_prefix}/*:*"]
-  }
-
-  # ECS Exec transport (IAM-gated debugging).
-  statement {
-    sid = "EcsExec"
-    actions = [
-      "ssmmessages:CreateControlChannel",
-      "ssmmessages:CreateDataChannel",
-      "ssmmessages:OpenControlChannel",
-      "ssmmessages:OpenDataChannel",
-    ]
-    resources = ["*"]
-  }
-
-  # EMF metric publishing (NFR-226) — PutMetricData supports no resource ARN.
-  statement {
-    sid       = "Metrics"
-    actions   = ["cloudwatch:PutMetricData"]
-    resources = ["*"]
-
-    condition {
-      test     = "StringEquals"
-      variable = "cloudwatch:namespace"
-      values   = ["AssetMgr"]
-    }
-  }
+  # Automatic-setup temporary elevation (D§13a/§16): sts:AssumeRole on the
+  # administrator-supplied setup role only — present only while that role
+  # ARN is configured; removed (re-apply with null) after setup completes.
+  setup_assume_statement = var.setup_role_arn == null ? [] : [{
+    Sid      = "AutomaticSetupAssumeRole"
+    Effect   = "Allow"
+    Action   = ["sts:AssumeRole"]
+    Resource = [var.setup_role_arn]
+  }]
 }
 
 resource "aws_iam_role_policy" "task" {
-  name   = "runtime"
-  role   = aws_iam_role.task.id
-  policy = data.aws_iam_policy_document.task.json
+  #checkov:skip=CKV_AWS_355:SES send / ssmmessages / PutMetricData accept no resource-level scoping; everything else is ARN-scoped
+  #checkov:skip=CKV_AWS_290:PutSecretValue is prefix-scoped (D§13 System Settings write-back); no unscoped write access
+  name = "runtime"
+  role = aws_iam_role.task.id
+  policy = jsonencode({
+    Version   = local.runtime_policy.Version
+    Statement = concat(local.runtime_policy.Statement, local.setup_assume_statement)
+  })
 }
 
 # ---- Task definition ------------------------------------------------------------------

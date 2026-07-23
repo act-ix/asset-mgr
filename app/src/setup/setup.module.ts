@@ -7,6 +7,7 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { SecretStoreModule } from '../settings/secret-store.module';
 import { SettingsModule } from '../settings/settings.module';
 import { SetupController } from './setup.controller';
+import { defaultStsClient, SetupCredentialStore, STS_CLIENT } from './setup-credentials';
 import { SetupModeGuard } from './setup-mode.guard';
 import { SetupProvisioners, defaultMigrationRunner, MIGRATION_RUNNER } from './setup-provisioners';
 import { SetupStateService } from './setup-state.service';
@@ -34,6 +35,8 @@ import { SetupService } from './setup.service';
     SetupStateService,
     SetupTokenService,
     SetupProvisioners,
+    SetupCredentialStore,
+    { provide: STS_CLIENT, useValue: defaultStsClient },
     { provide: MIGRATION_RUNNER, useValue: defaultMigrationRunner },
     { provide: APP_GUARD, useClass: SetupModeGuard },
   ],

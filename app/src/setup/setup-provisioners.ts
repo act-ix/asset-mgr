@@ -232,11 +232,16 @@ export class SetupProvisioners {
    * TLS-only policy). Idempotent: an already-existing bucket in CREATE
    * mode is verified, not failed.
    */
-  async objectStorage(input: {
-    mode: 'EXISTING' | 'CREATE';
-    bucket: string;
-    region: string;
-  }): Promise<{ ok: boolean; message: string }> {
+  async objectStorage(
+    input: {
+      mode: 'EXISTING' | 'CREATE';
+      bucket: string;
+      region: string;
+    },
+    /** Automatic-mode temporary credentials (P8-10, D§16): bucket creation
+     *  runs under these; verification normally rides the task role. */
+    credentials?: { accessKeyId: string; secretAccessKey: string; sessionToken?: string },
+  ): Promise<{ ok: boolean; message: string }> {
     if (!this.config.isAws) {
       return {
         ok: true,
@@ -256,7 +261,10 @@ export class SetupProvisioners {
         PutBucketVersioningCommand,
         PutBucketPolicyCommand,
       } = await import('@aws-sdk/client-s3');
-      const client = new S3Client({ region: input.region });
+      const client = new S3Client({
+        region: input.region,
+        ...(credentials ? { credentials } : {}),
+      });
 
       let exists = true;
       try {

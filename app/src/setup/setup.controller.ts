@@ -6,7 +6,18 @@
  * session, and every route rejects once setup is complete — re-runs happen
  * from System Settings under normal RBAC (D§13a).
  */
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Put, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Put,
+  Req,
+} from '@nestjs/common';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
@@ -26,6 +37,7 @@ import {
   type PutMicrosoftIdp,
 } from '../settings/settings-dtos';
 import {
+  setupCredentialsSchema,
   setupDatabaseStepSchema,
   setupModeChoiceSchema,
   setupObjectStorageSchema,
@@ -33,10 +45,11 @@ import {
 } from './setup-dtos';
 import { SetupService } from './setup.service';
 import { SetupTokenService } from './setup-token.service';
-import { isDeferrable, isSetupStep, type SetupMode } from './setup.types';
+import { isDeferrable, isSetupStep, type CompletionReport, type SetupMode } from './setup.types';
 
 type DatabaseStepInput = z.infer<typeof setupDatabaseStepSchema>;
 type ObjectStorageInput = z.infer<typeof setupObjectStorageSchema>;
+type CredentialsInput = z.infer<typeof setupCredentialsSchema>;
 
 function parseParam<T>(
   schema: { safeParse: (v: unknown) => { success: boolean; data?: T } },
@@ -64,6 +77,13 @@ export class SetupController {
 
   private async requireSetupSession(req: Request): Promise<void> {
     await this.setup.assertNotComplete();
+    this.requireSetupSessionOnly(req);
+  }
+
+  /** Session check without the not-complete assertion: the completion page
+   *  (report + action log) stays readable to the setup session after
+   *  completion so it survives a reload (P8-10). */
+  private requireSetupSessionOnly(req: Request): void {
     if (req.session.setup?.authorized !== true) {
       throw new AppProblem(
         PROBLEM_TYPES.SETUP_UNAUTHORIZED,
@@ -246,5 +266,62 @@ export class SetupController {
     await this.requireSetupSession(req);
     await this.setup.complete(this.session(req));
     return this.setup.describe(this.session(req));
+  }
+
+  // ---------- Automatic mode (P8-10, FR-183 #7, D§13a) ----------
+
+  /** Temporary elevated credentials: role ARN (preferred) or access keys.
+   *  Held in process memory only; response is metadata, never values. */
+  @Post('credentials')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  async credentials(
+    @Req() req: Request,
+    @Body(new ZodValidationPipe(setupCredentialsSchema)) body: CredentialsInput,
+  ): Promise<{ configured: boolean; source: string; expiresAt: string }> {
+    await this.requireSetupSession(req);
+    return this.setup.configureCredentials(this.session(req), body);
+  }
+
+  /** Run the automatic orchestrator up to the SSO pause (D§13a). */
+  @Post('run-automatic')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  async runAutomatic(@Req() req: Request): Promise<ReturnType<SetupService['describe']>> {
+    await this.requireSetupSession(req);
+    await this.setup.runAutomatic(this.session(req));
+    return this.setup.describe(this.session(req));
+  }
+
+  /** Resume-on-validate: verified against the server-side validation
+   *  marker, not the client's word (D§13a). */
+  @Post('resume-automatic')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  async resumeAutomatic(@Req() req: Request): Promise<ReturnType<SetupService['describe']>> {
+    await this.requireSetupSession(req);
+    await this.setup.resumeAutomatic(this.session(req));
+    return this.setup.describe(this.session(req));
+  }
+
+  // ---------- Completion page (P8-10, FR-183 #8) ----------
+
+  /** Per-step report, generated least-privilege runtime policy, revocation
+   *  instructions. Readable after completion (page reload survives). */
+  @Get('completion-report')
+  @Public()
+  async completionReport(@Req() req: Request): Promise<CompletionReport> {
+    this.requireSetupSessionOnly(req);
+    return this.setup.completionReport(this.session(req));
+  }
+
+  /** Downloadable setup action log (D§13a) as NDJSON. */
+  @Get('action-log')
+  @Public()
+  @Header('Content-Type', 'application/x-ndjson')
+  @Header('Content-Disposition', 'attachment; filename="setup-action-log.ndjson"')
+  async actionLog(@Req() req: Request): Promise<string> {
+    this.requireSetupSessionOnly(req);
+    return this.setup.actionLogNdjson();
   }
 }

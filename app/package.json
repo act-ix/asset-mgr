@@ -28,6 +28,7 @@
     "@aws-sdk/client-s3": "^3.1092.0",
     "@aws-sdk/client-secrets-manager": "^3.941.0",
     "@aws-sdk/client-sesv2": "^3.1093.0",
+    "@aws-sdk/client-sts": "^3.1093.0",
     "@aws-sdk/credential-providers": "^3.1093.0",
     "@aws-sdk/s3-request-presigner": "^3.1092.0",
     "@marsaud/smb2": "^0.18.0",

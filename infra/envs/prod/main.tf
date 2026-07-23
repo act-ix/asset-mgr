@@ -30,6 +30,12 @@ variable "region" {
   default     = "us-east-1"
 }
 
+variable "setup_role_arn" {
+  description = "Assumable role for automatic first-run setup (FR-183 #7, D§13a). Set with -var for the setup window; return to null and re-apply to revoke."
+  type        = string
+  default     = null
+}
+
 module "network" {
   source = "../../modules/network"
 
@@ -131,6 +137,8 @@ module "ecs" {
   attachments_bucket_name = module.attachments.bucket_name
   notify_from_email       = "no-reply@avroassets.com"
   attachments_kms_key_arn = module.attachments.kms_key_arn
+
+  setup_role_arn = var.setup_role_arn
 }
 
 module "observability" {

@@ -107,6 +107,12 @@ variable "log_prefix" {
   default     = "/ecs/asset-mgmt"
 }
 
+variable "setup_role_arn" {
+  description = "Administrator-supplied assumable role for automatic first-run setup (FR-183 #7, D§13a/§16). When set, the task role gains sts:AssumeRole on exactly this ARN; set back to null (and re-apply) after setup completes to revoke the temporary elevation."
+  type        = string
+  default     = null
+}
+
 variable "app_log_retention_days" {
   description = "Initial app-group retention; the application manages it thereafter (FR-182 #5)"
   type        = number

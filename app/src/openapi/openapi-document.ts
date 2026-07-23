@@ -28,6 +28,9 @@ import {
   usersResponseSchema,
 } from '../users/users-admin.controller';
 import {
+  completionReportSchema,
+  setupCredentialsResultSchema,
+  setupCredentialsSchema,
   setupDatabaseStepSchema,
   setupDescriptionSchema,
   setupModeChoiceSchema,
@@ -792,6 +795,80 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           'x-roles': ['PUBLIC'],
         },
       },
+      '/api/v1/setup/credentials': {
+        post: {
+          operationId: 'configureSetupCredentials',
+          summary:
+            'Temporary elevated credentials for automatic mode (FR-183 #7): role ARN or access keys; held in process memory only, response is metadata only',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/SetupCredentials' } },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Credential metadata (never values)',
+              ...json('SetupCredentialsResult'),
+            },
+            '401': problemResponse('Setup session required'),
+          },
+          'x-roles': ['PUBLIC'],
+        },
+      },
+      '/api/v1/setup/run-automatic': {
+        post: {
+          operationId: 'runAutomaticSetup',
+          summary:
+            'Run the automatic orchestrator through the automatable steps; pauses at SSO (FR-183 #7, D§13a)',
+          responses: {
+            '200': { description: 'Setup description', ...json('SetupDescription') },
+            '401': problemResponse('Setup session required'),
+            '409': problemResponse('Automatic mode not selected'),
+          },
+          'x-roles': ['PUBLIC'],
+        },
+      },
+      '/api/v1/setup/resume-automatic': {
+        post: {
+          operationId: 'resumeAutomaticSetup',
+          summary:
+            'Resume the paused automatic run after a successful "Validate sign-in" — verified server-side (D§13a)',
+          responses: {
+            '200': { description: 'Setup description', ...json('SetupDescription') },
+            '401': problemResponse('Setup session required'),
+            '409': problemResponse('Not paused at SSO, or no validated identity provider'),
+          },
+          'x-roles': ['PUBLIC'],
+        },
+      },
+      '/api/v1/setup/completion-report': {
+        get: {
+          operationId: 'getSetupCompletionReport',
+          summary:
+            'Completion report (FR-183 #8): per-step actors, verification, generated least-privilege runtime policy, revocation instructions',
+          responses: {
+            '200': { description: 'Completion report', ...json('SetupCompletionReport') },
+            '401': problemResponse('Setup session required'),
+            '409': problemResponse('Setup is not complete'),
+          },
+          'x-roles': ['PUBLIC'],
+        },
+      },
+      '/api/v1/setup/action-log': {
+        get: {
+          operationId: 'downloadSetupActionLog',
+          summary: 'Setup action log as downloadable NDJSON (D§13a)',
+          responses: {
+            '200': {
+              description: 'NDJSON action log',
+              content: { 'application/x-ndjson': { schema: { type: 'string' } } },
+            },
+            '401': problemResponse('Setup session required'),
+          },
+          'x-roles': ['PUBLIC'],
+        },
+      },
       '/api/v1/assets/bulk/schedule': {
         post: {
           operationId: 'bulkScheduleAssets',
@@ -1302,6 +1379,9 @@ export function buildOpenApiDocument(): Record<string, unknown> {
         SetupDatabaseStep: toSchema(setupDatabaseStepSchema),
         SetupObjectStorageStep: toSchema(setupObjectStorageSchema),
         SetupDescription: toOutputSchema(setupDescriptionSchema),
+        SetupCredentials: toSchema(setupCredentialsSchema),
+        SetupCredentialsResult: toOutputSchema(setupCredentialsResultSchema),
+        SetupCompletionReport: toOutputSchema(completionReportSchema),
         UsersResponse: toOutputSchema(usersResponseSchema),
         AdminUser: toOutputSchema(adminUserSchema),
         UserPatch: toSchema(userPatchSchema),

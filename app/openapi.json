@@ -2110,6 +2110,201 @@
         ]
       }
     },
+    "/api/v1/setup/credentials": {
+      "post": {
+        "operationId": "configureSetupCredentials",
+        "summary": "Temporary elevated credentials for automatic mode (FR-183 #7): role ARN or access keys; held in process memory only, response is metadata only",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupCredentials"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Credential metadata (never values)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupCredentialsResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Setup session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-roles": [
+          "PUBLIC"
+        ]
+      }
+    },
+    "/api/v1/setup/run-automatic": {
+      "post": {
+        "operationId": "runAutomaticSetup",
+        "summary": "Run the automatic orchestrator through the automatable steps; pauses at SSO (FR-183 #7, D§13a)",
+        "responses": {
+          "200": {
+            "description": "Setup description",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupDescription"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Setup session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Automatic mode not selected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-roles": [
+          "PUBLIC"
+        ]
+      }
+    },
+    "/api/v1/setup/resume-automatic": {
+      "post": {
+        "operationId": "resumeAutomaticSetup",
+        "summary": "Resume the paused automatic run after a successful \"Validate sign-in\" — verified server-side (D§13a)",
+        "responses": {
+          "200": {
+            "description": "Setup description",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupDescription"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Setup session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not paused at SSO, or no validated identity provider",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-roles": [
+          "PUBLIC"
+        ]
+      }
+    },
+    "/api/v1/setup/completion-report": {
+      "get": {
+        "operationId": "getSetupCompletionReport",
+        "summary": "Completion report (FR-183 #8): per-step actors, verification, generated least-privilege runtime policy, revocation instructions",
+        "responses": {
+          "200": {
+            "description": "Completion report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupCompletionReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Setup session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup is not complete",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-roles": [
+          "PUBLIC"
+        ]
+      }
+    },
+    "/api/v1/setup/action-log": {
+      "get": {
+        "operationId": "downloadSetupActionLog",
+        "summary": "Setup action log as downloadable NDJSON (D§13a)",
+        "responses": {
+          "200": {
+            "description": "NDJSON action log",
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Setup session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-roles": [
+          "PUBLIC"
+        ]
+      }
+    },
     "/api/v1/assets/bulk/schedule": {
       "post": {
         "operationId": "bulkScheduleAssets",
@@ -8184,6 +8379,23 @@
               "current"
             ],
             "additionalProperties": false
+          },
+          "automaticState": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "waiting_for_sso",
+                  "resumed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "credentialsConfigured": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -8195,7 +8407,186 @@
           "boundUserId",
           "completedAt",
           "prerequisites",
-          "migrations"
+          "migrations",
+          "automaticState",
+          "credentialsConfigured"
+        ],
+        "additionalProperties": false
+      },
+      "SetupCredentials": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "roleArn": {
+                "type": "string",
+                "pattern": "^arn:aws:iam::\\d{12}:role\\/[\\w+=,.@/-]+$"
+              }
+            },
+            "required": [
+              "roleArn"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "accessKeyId": {
+                "type": "string",
+                "minLength": 16,
+                "maxLength": 128
+              },
+              "secretAccessKey": {
+                "type": "string",
+                "minLength": 16,
+                "maxLength": 256
+              },
+              "sessionToken": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              }
+            },
+            "required": [
+              "accessKeyId",
+              "secretAccessKey"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "SetupCredentialsResult": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "ASSUMED_ROLE",
+              "ACCESS_KEYS"
+            ]
+          },
+          "expiresAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "configured",
+          "source",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "SetupCompletionReport": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "completedAt": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "step": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "in_progress",
+                    "passed",
+                    "skipped",
+                    "failed"
+                  ]
+                },
+                "actor": {
+                  "type": "string",
+                  "enum": [
+                    "administrator",
+                    "installer"
+                  ]
+                },
+                "summary": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "output": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "step",
+                "status",
+                "actor",
+                "summary",
+                "output"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "verification": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "check": {
+                  "type": "string"
+                },
+                "ok": {
+                  "type": "boolean"
+                },
+                "detail": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "check",
+                "ok",
+                "detail"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "policy": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          },
+          "revocation": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "completedAt",
+          "steps",
+          "verification",
+          "policy",
+          "revocation"
         ],
         "additionalProperties": false
       },

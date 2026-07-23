@@ -5,20 +5,29 @@
  * and completion — self-verification, the one-time App Admin grant
  * (FR-161's sole exception), token invalidation, and setup-mode exit.
  */
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { AppSession } from '../auth/session.types';
 import { AppProblem, PROBLEM_TYPES } from '../common/errors/problem';
 import { logger } from '../common/logging/logger';
+import { ConfigService } from '../config/config.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { IntegrationSettingsService } from '../settings/integration-settings.service';
 import type { PutDatabase, PutLogging } from '../settings/settings-dtos';
+import { generateRuntimePolicy } from './policy-generator';
+import {
+  SetupCredentialStore,
+  STS_CLIENT,
+  type StsClientLike,
+  type TempCredentials,
+} from './setup-credentials';
 import { SetupProvisioners, type CheckResult, type MigrationStatus } from './setup-provisioners';
 import { SetupStateService } from './setup-state.service';
-import { SetupTokenService } from './setup-token.service';
+import { SETUP_TOKEN_TTL_MS, SetupTokenService } from './setup-token.service';
 import {
   DEFERRABLE_STEPS,
   REQUIRED_STEPS,
   requiredStepsComplete,
+  type CompletionReport,
   type SetupMode,
   type SetupState,
   type SetupStep,
@@ -34,6 +43,10 @@ export interface SetupDescription {
   completedAt: string | null;
   prerequisites: CheckResult[];
   migrations: MigrationStatus;
+  /** P8-10: automatic-orchestrator position + whether this setup session
+   *  holds live temporary credentials (metadata only — never values). */
+  automaticState: 'waiting_for_sso' | 'resumed' | null;
+  credentialsConfigured: boolean;
 }
 
 /** Setup-mode answers are cached briefly: the guard consults this on every
@@ -50,6 +63,9 @@ export class SetupService {
     private readonly tokens: SetupTokenService,
     private readonly provisioners: SetupProvisioners,
     private readonly integrations: IntegrationSettingsService,
+    private readonly config: ConfigService,
+    private readonly credentials: SetupCredentialStore,
+    @Inject(STS_CLIENT) private readonly sts: StsClientLike,
   ) {}
 
   async isSetupMode(): Promise<boolean> {
@@ -94,6 +110,8 @@ export class SetupService {
       completedAt: state.completedAt,
       prerequisites: await this.provisioners.environmentChecks(),
       migrations: await this.provisioners.migrationStatus(),
+      automaticState: state.automaticState ?? null,
+      credentialsConfigured: this.credentials.get(session.id) !== null,
     };
   }
 
@@ -243,6 +261,23 @@ export class SetupService {
     };
     await this.state.saveState(session, state);
     await this.state.logAction('setup.sso.bound', { after: { userId }, entityId: userId });
+
+    // Automatic mode resumes through the remaining steps to completion on
+    // the bound sign-in (D§13a): deferrables stay deferred (they also need
+    // third-party consoles), then the run completes itself.
+    if (state.mode === 'AUTOMATIC' && state.automaticState === 'resumed') {
+      for (const step of DEFERRABLE_STEPS) {
+        const current = (await this.state.getState(session)).steps[step];
+        if (!current || current.status === 'pending') {
+          await this.state.recordStep(session, step, {
+            status: 'skipped',
+            summary: 'deferred by the automatic run — needs a third-party console (D§13a)',
+            actor: 'installer',
+          });
+        }
+      }
+      await this.complete(session);
+    }
   }
 
   async skipStep(session: AppSession, step: SetupStep): Promise<void> {
@@ -250,6 +285,186 @@ export class SetupService {
       status: 'skipped',
       summary: 'deferred — configurable later in System Settings (FR-183 #4)',
       actor: 'administrator',
+    });
+  }
+
+  // ---------- Automatic mode (P8-10, FR-183 #7, D§13a) ----------
+
+  /**
+   * Accept temporary elevated credentials for the automatic orchestrator.
+   * Preferred: an assumable role ARN (sts:AssumeRole under the task role,
+   * duration capped at the remaining setup-token lifetime and the STS
+   * 12-hour ceiling). Fallback: temporary access keys, treated as expiring
+   * at the token TTL regardless of their real lifetime. Values live in the
+   * in-process store keyed by session — never the DB, Secrets Manager, or
+   * logs (NFR-204, D§20).
+   */
+  async configureCredentials(
+    session: AppSession,
+    input:
+      { roleArn: string } | { accessKeyId: string; secretAccessKey: string; sessionToken?: string },
+  ): Promise<{ configured: boolean; source: TempCredentials['source']; expiresAt: string }> {
+    const capMs = Math.min(SETUP_TOKEN_TTL_MS, 12 * 60 * 60 * 1000);
+    let entry: TempCredentials;
+    if ('roleArn' in input) {
+      const assumed = await this.sts.assumeRole(input.roleArn, Math.floor(capMs / 1000));
+      entry = { ...assumed, source: 'ASSUMED_ROLE' };
+    } else {
+      entry = { ...input, expiresAt: Date.now() + capMs, source: 'ACCESS_KEYS' };
+    }
+    this.credentials.put(session.id, entry);
+    // Audited without any credential material (redactor is belt-and-braces).
+    await this.state.logAction('setup.credentials.configured', {
+      after: { source: entry.source, expiresAt: new Date(entry.expiresAt).toISOString() },
+    });
+    return {
+      configured: true,
+      source: entry.source,
+      expiresAt: new Date(entry.expiresAt).toISOString(),
+    };
+  }
+
+  /**
+   * Automatic-mode orchestrator (D§13a): executes the automatable steps in
+   * order without prompts, recording each with actor `installer`, then
+   * pauses at SSO (`waiting_for_sso`) — provider-console work is human-only.
+   */
+  async runAutomatic(session: AppSession): Promise<void> {
+    const state = await this.state.getState(session);
+    if (state.mode !== 'AUTOMATIC') {
+      throw new AppProblem(
+        PROBLEM_TYPES.SETUP_STEP_INVALID,
+        'Automatic mode is not selected',
+        HttpStatus.CONFLICT,
+        'Choose the automatic mode on the Let’s Get Started page first.',
+      );
+    }
+
+    // Environment check.
+    const checks = await this.provisioners.environmentChecks();
+    await this.state.recordStep(session, 'environment-check', {
+      status: checks.some((c) => c.status === 'failed') ? 'failed' : 'passed',
+      summary: checks.map((c) => `${c.id}: ${c.status}`).join(', '),
+      actor: 'installer',
+    });
+
+    // Database: the deployment already points the app at its database
+    // (DATABASE_URL / Terraform); verify connectivity and bring the schema
+    // current — automatic mode carries the initialization consent (D§13a
+    // "executes the provisioners in order without prompts").
+    try {
+      await this.prisma.query('SELECT 1');
+      let dbOk = false;
+      let migrations = await this.provisioners.migrationStatus();
+      let output = `environment-provided connection verified`;
+      if (!migrations.current && migrations.pending.length > 0) {
+        const result = await this.provisioners.migrateDeploy();
+        migrations = await this.provisioners.migrationStatus();
+        output = result.ok
+          ? `schema initialized: ${migrations.applied}/${migrations.available} migrations applied`
+          : `schema initialization failed`;
+        dbOk = result.ok && migrations.current;
+      } else {
+        output += `; schema current (${migrations.applied} migrations applied)`;
+        dbOk = true;
+      }
+      await this.state.recordStep(session, 'database', {
+        status: dbOk ? 'passed' : 'failed',
+        summary: 'environment-provided database',
+        output,
+        actor: 'installer',
+      });
+    } catch {
+      await this.state.recordStep(session, 'database', {
+        status: 'failed',
+        summary: 'environment-provided database',
+        output: 'database is unreachable',
+        actor: 'installer',
+      });
+    }
+
+    // Object storage: verify-or-create the configured attachments bucket;
+    // creation runs under the temporary credentials when present (D§16).
+    const creds = this.credentials.get(session.id) ?? undefined;
+    const bucket = this.config.attachmentsBucket;
+    const storage = await this.provisioners.objectStorage(
+      { mode: 'CREATE', bucket, region: this.config.awsRegion },
+      creds && {
+        accessKeyId: creds.accessKeyId,
+        secretAccessKey: creds.secretAccessKey,
+        sessionToken: creds.sessionToken,
+      },
+    );
+    if (storage.ok) {
+      await this.prisma.query(
+        `INSERT INTO app_settings (key, value, updated_at) VALUES ('object_storage_config', $1::jsonb, now())
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+        [JSON.stringify({ bucket, region: this.config.awsRegion, source: 'AUTOMATIC' })],
+      );
+    }
+    await this.state.recordStep(session, 'object-storage', {
+      status: storage.ok ? 'passed' : 'failed',
+      summary: `verify-or-create: ${bucket} (${this.config.awsRegion})`,
+      output: storage.message,
+      actor: 'installer',
+    });
+
+    // Logging: keep the configured destination or default to CloudWatch.
+    const loggingRes = await this.prisma.query(
+      `SELECT value FROM app_settings WHERE key = 'logging_config'`,
+    );
+    const existing = loggingRes.rowCount
+      ? ((loggingRes.rows[0] as { value: PutLogging }).value ?? null)
+      : null;
+    const loggingInput: PutLogging = existing ?? { destination: 'CLOUDWATCH', retentionDays: 90 };
+    const logging = await this.integrations.putLogging(loggingInput);
+    await this.state.recordStep(session, 'logging', {
+      status: logging.provisioning.ok ? 'passed' : 'failed',
+      summary: `destination: ${loggingInput.destination}`,
+      output: logging.provisioning.message,
+      actor: 'installer',
+    });
+
+    // Pause at SSO (D§13a): provider-console work is human-only.
+    const paused = structuredClone(await this.state.getState(session));
+    paused.automaticState = 'waiting_for_sso';
+    await this.state.saveState(session, paused);
+    await this.state.logAction('setup.automatic.paused_sso', {
+      after: { reason: 'SSO provider configuration requires the provider console' },
+    });
+  }
+
+  /**
+   * Resume-on-validate (D§13a): the wizard calls this when the "Validate
+   * sign-in" popup reports success. Verified against the server-side
+   * validation marker the OIDC callback records — the client's word alone
+   * does not resume the run.
+   */
+  async resumeAutomatic(session: AppSession): Promise<void> {
+    const state = structuredClone(await this.state.getState(session));
+    if (state.mode !== 'AUTOMATIC' || state.automaticState !== 'waiting_for_sso') {
+      throw new AppProblem(
+        PROBLEM_TYPES.SETUP_STEP_INVALID,
+        'Nothing to resume',
+        HttpStatus.CONFLICT,
+        'The automatic run is not paused at the SSO step.',
+      );
+    }
+    const marker = await this.prisma.query(
+      `SELECT value FROM app_settings WHERE key = 'idp_validation'`,
+    );
+    if (!marker.rowCount) {
+      throw new AppProblem(
+        PROBLEM_TYPES.SETUP_STEP_INVALID,
+        'No validated identity provider',
+        HttpStatus.CONFLICT,
+        'Complete a successful "Validate sign-in" first.',
+      );
+    }
+    state.automaticState = 'resumed';
+    await this.state.saveState(session, state);
+    await this.state.logAction('setup.automatic.resumed', {
+      after: marker.rows[0] as Record<string, unknown>,
     });
   }
 
@@ -285,9 +500,9 @@ export class SetupService {
       );
     }
 
-    // Self-verification (D§13a): DB connectivity + schema version, and a
-    // validated IdP + bound account (checked above). Object-storage and
-    // logging-destination writes were validated by their steps.
+    // Self-verification suite (D§13a): DB connectivity + schema version,
+    // object-storage and logging step outcomes, validated IdP + bound
+    // account (checked above). Recorded on the completion report.
     await this.prisma.query('SELECT 1');
     const migrations = await this.provisioners.migrationStatus();
     if (!migrations.current) {
@@ -298,6 +513,20 @@ export class SetupService {
         'Re-run the Database step.',
       );
     }
+    const verification: CompletionReport['verification'] = [
+      { check: 'database', ok: true, detail: 'connected; schema current' },
+      {
+        check: 'object-storage',
+        ok: state.steps['object-storage']?.status === 'passed',
+        detail: state.steps['object-storage']?.output ?? 'step record missing',
+      },
+      {
+        check: 'logging',
+        ok: state.steps.logging?.status === 'passed',
+        detail: state.steps.logging?.output ?? 'step record missing',
+      },
+      { check: 'identity-provider', ok: true, detail: 'validated provider; admin account bound' },
+    ];
 
     // One-time App Admin grant (FR-161 exception): the WHERE clause makes
     // re-grants impossible — an already-admin bound user changes nothing.
@@ -317,13 +546,82 @@ export class SetupService {
     });
 
     state.completedAt = new Date().toISOString();
+
+    // Completion report (FR-183 #8): per-step actors, verification results,
+    // the generated runtime policy from the shared D§16 template with this
+    // run's ARNs, and temporary-privilege revocation instructions. The
+    // setup session keeps read access to it (the page must survive a
+    // reload); mutating endpoints stay closed via assertNotComplete.
+    const storageRes = await this.prisma.query(
+      `SELECT value FROM app_settings WHERE key = 'object_storage_config'`,
+    );
+    const storage = storageRes.rowCount
+      ? (storageRes.rows[0] as { value: { bucket: string } }).value
+      : null;
+    const bucket = storage?.bucket ?? this.config.attachmentsBucket;
+    state.completionReport = {
+      completedAt: state.completedAt,
+      steps: [...REQUIRED_STEPS, ...DEFERRABLE_STEPS].map((step) => ({
+        step,
+        status: state.steps[step]?.status ?? 'pending',
+        actor: state.steps[step]?.actor ?? 'administrator',
+        summary: state.steps[step]?.summary ?? null,
+        output: state.steps[step]?.output ?? null,
+      })),
+      verification,
+      policy: generateRuntimePolicy({
+        attachmentsBucketArn: `arn:aws:s3:::${bucket}`,
+        secretArnPrefix: this.config.secretsPrefix
+          ? `arn:aws:secretsmanager:${this.config.awsRegion}:${'REPLACE_WITH_ACCOUNT_ID'}:secret:${this.config.secretsPrefix}/*`
+          : 'REPLACE_WITH_SECRET_ARN_PREFIX',
+        region: this.config.awsRegion,
+        logPrefix: `/asset-mgr/${this.config.environmentName}`,
+      }),
+      revocation: [
+        'The one-time setup token has been invalidated and its secret can be deleted.',
+        'If automatic mode used an assumable role: remove the setup_role_arn Terraform variable (set it back to null) and re-apply — this drops the task role’s sts:AssumeRole grant — then delete the setup role itself in IAM.',
+        'If temporary access keys were supplied: deactivate and delete them in IAM now. They were held in server memory only and have been discarded.',
+        'Attach the generated runtime policy to the ECS task role if this installation was configured outside Terraform; Terraform-managed installations already carry it.',
+      ],
+    };
+
     await this.state.saveState(session, state);
     await this.tokens.invalidate();
+    // Temporary credentials become unusable at completion (NFR-205): the
+    // in-process store is dropped for every session.
+    this.credentials.clearAll();
     this.invalidateModeCache();
-    if (session.setup) session.setup.authorized = false;
     logger.info(
       { event: 'setup_completed', boundUserId: state.boundUserId },
       'first-run setup completed; setup mode exited',
+    );
+  }
+
+  /** Completion-page payload (P8-10): available to the setup session after
+   *  completion so the page survives reloads. */
+  async completionReport(session: AppSession): Promise<CompletionReport> {
+    const state = await this.state.getState(session);
+    if (!state.completedAt || !state.completionReport) {
+      throw new AppProblem(
+        PROBLEM_TYPES.SETUP_STEP_INVALID,
+        'Setup is not complete',
+        HttpStatus.CONFLICT,
+      );
+    }
+    return state.completionReport;
+  }
+
+  /** Setup action log (D§13a): the audit rows with action='setup.*'
+   *  rendered as downloadable NDJSON for the completion page. */
+  async actionLogNdjson(): Promise<string> {
+    const res = await this.prisma.query(
+      `SELECT occurred_at, action, entity_type, entity_id, before, after
+         FROM audit_log
+        WHERE action LIKE 'setup.%'
+        ORDER BY occurred_at ASC`,
+    );
+    return (
+      (res.rows as Record<string, unknown>[]).map((row) => JSON.stringify(row)).join('\n') + '\n'
     );
   }
 }

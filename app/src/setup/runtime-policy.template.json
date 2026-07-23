@@ -1,0 +1,90 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AttachmentsObjects",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:DeleteObject",
+        "s3:GetObjectVersion",
+        "s3:DeleteObjectVersion"
+      ],
+      "Resource": [
+        "${attachments_bucket_arn}/attachments/*",
+        "${attachments_bucket_arn}/quarantine/*"
+      ]
+    },
+    {
+      "Sid": "AttachmentsList",
+      "Effect": "Allow",
+      "Action": ["s3:ListBucket", "s3:GetBucketLocation"],
+      "Resource": ["${attachments_bucket_arn}"]
+    },
+    {
+      "Sid": "AttachmentsKms",
+      "Effect": "Allow",
+      "Action": ["kms:Decrypt", "kms:GenerateDataKey"],
+      "Resource": ["${attachments_kms_key_arn}"]
+    },
+    {
+      "Sid": "AppSecrets",
+      "Effect": "Allow",
+      "Action": [
+        "secretsmanager:GetSecretValue",
+        "secretsmanager:DescribeSecret",
+        "secretsmanager:PutSecretValue"
+      ],
+      "Resource": ["${secret_arn_prefix}", "${db_credentials_secret_arn}"]
+    },
+    {
+      "Sid": "AppSecretsKms",
+      "Effect": "Allow",
+      "Action": ["kms:Decrypt", "kms:GenerateDataKey"],
+      "Resource": ["${secrets_kms_key_arn}"]
+    },
+    {
+      "Sid": "SesSend",
+      "Effect": "Allow",
+      "Action": ["ses:SendEmail", "ses:SendRawEmail"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "LogGroupProvisioning",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogGroup",
+        "logs:PutRetentionPolicy",
+        "logs:DescribeLogGroups"
+      ],
+      "Resource": ["arn:aws:logs:${region}:${account_id}:log-group:${log_prefix}/*"]
+    },
+    {
+      "Sid": "LogExportRead",
+      "Effect": "Allow",
+      "Action": ["logs:GetLogEvents", "logs:FilterLogEvents"],
+      "Resource": ["arn:aws:logs:${region}:${account_id}:log-group:${log_prefix}/*:*"]
+    },
+    {
+      "Sid": "EcsExec",
+      "Effect": "Allow",
+      "Action": [
+        "ssmmessages:CreateControlChannel",
+        "ssmmessages:CreateDataChannel",
+        "ssmmessages:OpenControlChannel",
+        "ssmmessages:OpenDataChannel"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "Metrics",
+      "Effect": "Allow",
+      "Action": ["cloudwatch:PutMetricData"],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": { "cloudwatch:namespace": "AssetMgr" }
+      }
+    }
+  ]
+}

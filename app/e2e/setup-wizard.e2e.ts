@@ -1,11 +1,14 @@
 /**
- * P8-09 (FR-183, D§13a) — setup wizard UI, guided mode, against a mocked
- * setup API state machine: token gate accept/reject, Let's Get Started
- * prerequisites + mode choice, step progression with per-step status chips,
- * database consent-initialize checkbox, SSO provider pages with copyable
- * redirect URL/origin, deferrable skips, review gating, and completion.
- * The server-side halves (token verify, provisioners, App Admin grant) are
- * integration-covered by `setup-wizard.integration.ts`.
+ * P8-09/P8-10 (FR-183, D§13a) — setup wizard UI against a mocked setup API
+ * state machine: token gate accept/reject, Let's Get Started prerequisites
+ * + mode choice, step progression with per-step status chips, database
+ * consent-initialize checkbox, SSO provider pages with copyable redirect
+ * URL/origin, deferrable skips, review gating, and completion. Automatic
+ * mode (P8-10): credentials form (metadata-only display), one-click run,
+ * pause-at-SSO, resume on the validate popup's message, self-completion;
+ * completion page with per-step report, policy JSON, and revocation steps.
+ * The server-side halves (token verify, provisioners, orchestrator, App
+ * Admin grant) are integration-covered by `setup-wizard.integration.ts`.
  */
 import { test, expect, type Page } from '@playwright/test';
 
@@ -24,10 +27,12 @@ interface ServerState {
   setupMode: boolean;
   authorized: boolean;
   mode: string | null;
-  steps: Record<string, { status: string; summary?: string; output?: string }>;
+  steps: Record<string, { status: string; summary?: string; output?: string; actor?: string }>;
   boundUserId: string | null;
   completedAt: string | null;
   migrationsPending: string[];
+  automaticState: 'waiting_for_sso' | 'resumed' | null;
+  credentialsConfigured: boolean;
 }
 
 function freshState(overrides: Partial<ServerState> = {}): ServerState {
@@ -39,6 +44,8 @@ function freshState(overrides: Partial<ServerState> = {}): ServerState {
     boundUserId: null,
     completedAt: null,
     migrationsPending: [],
+    automaticState: null,
+    credentialsConfigured: false,
     ...overrides,
   };
 }
@@ -83,8 +90,58 @@ function describeBody(s: ServerState): Record<string, unknown> {
       pending: s.migrationsPending,
       current: s.migrationsPending.length === 0,
     },
+    automaticState: s.automaticState,
+    credentialsConfigured: s.credentialsConfigured,
   };
 }
+
+const COMPLETION_REPORT = {
+  completedAt: '2026-07-23T04:00:00.000Z',
+  steps: [
+    ...['environment-check', 'database', 'object-storage', 'logging'].map((step) => ({
+      step,
+      status: 'passed',
+      actor: 'installer',
+      summary: null,
+      output: `${step} done by the installer`,
+    })),
+    {
+      step: 'sso',
+      status: 'passed',
+      actor: 'administrator',
+      summary: 'identity provider validated; administrator account bound',
+      output: null,
+    },
+    ...['workspace', 'email', 'ai'].map((step) => ({
+      step,
+      status: 'skipped',
+      actor: 'installer',
+      summary: 'deferred by the automatic run',
+      output: null,
+    })),
+  ],
+  verification: [
+    { check: 'database', ok: true, detail: 'connected; schema current' },
+    { check: 'object-storage', ok: true, detail: 'bucket fixture-assets verified' },
+    { check: 'logging', ok: true, detail: 'log groups verified' },
+    { check: 'identity-provider', ok: true, detail: 'validated provider; admin account bound' },
+  ],
+  policy: {
+    Version: '2012-10-17',
+    Statement: [
+      { Effect: 'Allow', Action: ['s3:GetObject'], Resource: ['arn:aws:s3:::fixture-assets/*'] },
+      {
+        Effect: 'Allow',
+        Action: ['kms:Decrypt'],
+        Resource: ['REPLACE_WITH_ATTACHMENTS_KMS_KEY_ARN'],
+      },
+    ],
+  },
+  revocation: [
+    'The one-time setup token has been invalidated and its secret can be deleted.',
+    'If temporary access keys were supplied: deactivate and delete them in IAM now.',
+  ],
+};
 
 const problem = (
   status: number,
@@ -169,6 +226,14 @@ async function mockSetupApi(page: Page, state: ServerState): Promise<void> {
   await page.route('**/api/v1/setup/bind', (route) => {
     state.boundUserId = 'user-bound-1';
     state.steps.sso = { status: 'passed', summary: 'administrator account bound' };
+    // Automatic mode self-completes on the bound sign-in (P8-10, D§13a).
+    if (state.mode === 'AUTOMATIC' && state.automaticState === 'resumed') {
+      for (const step of DEFERRABLE) {
+        state.steps[step] = { status: 'skipped', actor: 'installer', summary: 'deferred' };
+      }
+      state.completedAt = new Date().toISOString();
+      state.setupMode = false;
+    }
     return route.fulfill({ json: describeBody(state) });
   });
   await page.route('**/api/v1/setup/steps/*/skip', (route) => {
@@ -189,6 +254,42 @@ async function mockSetupApi(page: Page, state: ServerState): Promise<void> {
     state.completedAt = new Date().toISOString();
     state.setupMode = false;
     return route.fulfill({ json: describeBody(state) });
+  });
+
+  // ----- Automatic mode (P8-10) -----
+  await page.route('**/api/v1/setup/credentials', (route) => {
+    state.credentialsConfigured = true;
+    return route.fulfill({
+      json: {
+        configured: true,
+        source: 'ASSUMED_ROLE',
+        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      },
+    });
+  });
+  await page.route('**/api/v1/setup/run-automatic', (route) => {
+    for (const step of ['environment-check', 'database', 'object-storage', 'logging']) {
+      state.steps[step] = {
+        status: 'passed',
+        actor: 'installer',
+        output: `${step} done by the installer`,
+      };
+    }
+    state.automaticState = 'waiting_for_sso';
+    return route.fulfill({ json: describeBody(state) });
+  });
+  await page.route('**/api/v1/setup/resume-automatic', (route) => {
+    if (state.automaticState !== 'waiting_for_sso') {
+      return route.fulfill(problem(409, 'setup/step-invalid', 'Nothing to resume'));
+    }
+    state.automaticState = 'resumed';
+    return route.fulfill({ json: describeBody(state) });
+  });
+  await page.route('**/api/v1/setup/completion-report', (route) => {
+    if (!state.completedAt) {
+      return route.fulfill(problem(409, 'setup/step-invalid', 'Setup is not complete'));
+    }
+    return route.fulfill({ json: COMPLETION_REPORT });
   });
 }
 
@@ -227,8 +328,8 @@ test("Let's Get Started shows live prerequisite detection and records the mode c
   await expect(prereqs.getByText(/schema current/)).toBeVisible();
   await expect(prereqs.getByText(/bucket missing/)).toBeVisible();
 
-  // Automatic mode is visible but not selectable in this build.
-  await expect(page.getByText('Automatic')).toBeVisible();
+  // Both modes are selectable (automatic lands with P8-10).
+  await expect(page.getByRole('radio').nth(1)).toBeEnabled();
 
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByRole('heading', { name: 'Environment Check' })).toBeVisible();
@@ -342,4 +443,83 @@ test('visiting /setup when setup is not required shows the redirect notice', asy
   await mockSetupApi(page, freshState({ setupMode: false }));
   await page.goto('/setup');
   await expect(page.getByRole('heading', { name: 'Setup is not required' })).toBeVisible();
+});
+
+test('automatic mode: credentials → run → pause at SSO → resume on validate → self-completion (P8-10, FR-183 #7)', async ({
+  page,
+}) => {
+  const state = freshState();
+  await mockSetupApi(page, state);
+  await enterWizard(page);
+
+  // Choose automatic mode: the orchestrator panel replaces the step nav.
+  await page.getByRole('radio').nth(1).check();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { name: 'First-run setup — automatic' })).toBeVisible();
+
+  // Credentials: role ARN form; the UI shows metadata only after configure.
+  await page
+    .getByLabel('Role ARN', { exact: true })
+    .fill('arn:aws:iam::123456789012:role/asset-mgr-setup');
+  await page.getByRole('button', { name: 'Use these credentials' }).click();
+  await expect(page.getByText(/Credentials configured/)).toBeVisible();
+  await expect(page.getByText('ASSUMED_ROLE')).toBeVisible();
+
+  // One-click run: installer steps pass, run pauses at SSO.
+  await page.getByRole('button', { name: 'Run automatic setup' }).click();
+  const progress = page.getByRole('list', { name: 'Automatic run progress' });
+  await expect(progress.locator('[data-status="passed"]')).toHaveCount(4);
+  await expect(page.getByRole('heading', { name: 'Paused: sign-in provider setup' })).toBeVisible();
+
+  // The validate popup posts idp-validate to the opener; the wizard resumes.
+  // String form: the e2e tsconfig has no DOM lib for in-page code.
+  await page.evaluate(
+    `window.postMessage({ type: 'idp-validate', ok: true, error: null }, window.location.origin)`,
+  );
+  await expect(page.getByRole('heading', { name: 'Validated — sign in to finish' })).toBeVisible();
+
+  // Bind after the in-wizard sign-in: the run self-completes.
+  await page.getByRole('button', { name: 'Bind this account' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Congratulations — Setup is Complete!' }),
+  ).toBeVisible();
+});
+
+test('completion page: per-step report with actors, policy JSON, revocation instructions, action-log download (P8-10, FR-183 #8)', async ({
+  page,
+}) => {
+  const state = freshState({
+    authorized: true,
+    completedAt: '2026-07-23T04:00:00.000Z',
+    setupMode: false,
+    steps: { sso: { status: 'passed' } },
+  });
+  await mockSetupApi(page, state);
+  await page.goto('/setup');
+  await expect(
+    page.getByRole('heading', { name: 'Congratulations — Setup is Complete!' }),
+  ).toBeVisible();
+
+  // Per-step report distinguishes installer from administrator work.
+  const report = page.getByRole('list', { name: 'Completion report steps' });
+  await expect(report.getByText('Database', { exact: false }).first()).toBeVisible();
+  await expect(report.getByText(/by the installer/).first()).toBeVisible();
+  await expect(report.getByText(/Single Sign-On/)).toBeVisible();
+  await expect(report.getByText(/by you/)).toBeVisible();
+
+  // Verification results all green.
+  const verification = page.getByRole('list', { name: 'Verification results' });
+  await expect(verification.locator('[data-status="ok"]')).toHaveCount(4);
+
+  // Policy JSON with the run's ARN and the explicit REPLACE marker.
+  await expect(page.getByText('arn:aws:s3:::fixture-assets/*')).toBeVisible();
+  await expect(page.getByText('REPLACE_WITH_ATTACHMENTS_KMS_KEY_ARN')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copy policy JSON' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Download action log' })).toHaveAttribute(
+    'href',
+    '/api/v1/setup/action-log',
+  );
+
+  // Revocation instructions.
+  await expect(page.getByText(/deactivate and delete them in IAM/)).toBeVisible();
 });

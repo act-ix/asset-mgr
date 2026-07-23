@@ -6,8 +6,16 @@
  * (prerequisites + mode choice), environment check, database,
  * object storage, logging, SSO (per-provider instructions with copyable
  * redirect URL/origin + validate + in-wizard sign-in binding), deferrable
- * integrations, review, complete. The automatic-mode orchestrator lands in
- * P8-10; the mode choice is captured here.
+ * integrations, review, complete.
+ *
+ * Automatic mode (P8-10, FR-183 #7): temporary elevated credentials
+ * (assumable role ARN preferred, temporary keys as fallback — sent once,
+ * held in server process memory only), one-click run through the
+ * automatable steps, pause at SSO for the provider-console work, resume on
+ * a successful "Validate sign-in" (server-verified), self-completion after
+ * the bind. The completion page (FR-183 #8) shows the per-step report, the
+ * generated least-privilege runtime policy, revocation instructions, and a
+ * downloadable action log.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -41,6 +49,22 @@ interface SetupDescription {
   completedAt: string | null;
   prerequisites: CheckResult[];
   migrations: { applied: number; available: number; pending: string[]; current: boolean };
+  automaticState: 'waiting_for_sso' | 'resumed' | null;
+  credentialsConfigured: boolean;
+}
+
+interface CompletionReport {
+  completedAt: string;
+  steps: Array<{
+    step: string;
+    status: StepRecord['status'];
+    actor: string;
+    summary: string | null;
+    output: string | null;
+  }>;
+  verification: Array<{ check: string; ok: boolean; detail: string }>;
+  policy: Record<string, unknown>;
+  revocation: string[];
 }
 
 const STEP_LABELS: Record<string, string> = {
@@ -241,13 +265,18 @@ function LetsGetStartedPanel({ state, onNext }: { state: SetupDescription; onNex
             </span>
           </span>
         </label>
-        <label className="flex items-start gap-2 text-sm opacity-60">
-          <input type="radio" name="setup-mode" disabled checked={false} readOnly />
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="radio"
+            name="setup-mode"
+            checked={mode === 'AUTOMATIC'}
+            onChange={() => setMode('AUTOMATIC')}
+          />
           <span>
             <span className="font-medium text-text">Automatic</span>{' '}
             <span className="text-text-muted">
               — supply temporary elevated credentials and the wizard executes every automatable
-              step. Available in a later update.
+              step, pausing only for the sign-in provider work.
             </span>
           </span>
         </label>
@@ -814,6 +843,236 @@ function DeferrablePanel({
   );
 }
 
+/**
+ * Automatic mode (P8-10, FR-183 #7, D§13a): credentials → run → pause at
+ * SSO → resume on server-verified validation → self-completion after bind.
+ */
+function AutomaticPanel({ state }: { state: SetupDescription }) {
+  const queryClient = useQueryClient();
+  const [credMode, setCredMode] = useState<'ROLE' | 'KEYS'>('ROLE');
+  const [roleArn, setRoleArn] = useState('');
+  const [keys, setKeys] = useState({ accessKeyId: '', secretAccessKey: '', sessionToken: '' });
+  const [credMeta, setCredMeta] = useState<{ source: string; expiresAt: string } | null>(null);
+
+  const credentials = useMutation({
+    mutationFn: (body: Record<string, unknown>) =>
+      apiPost<{ configured: boolean; source: string; expiresAt: string }>(
+        '/api/v1/setup/credentials',
+        body,
+      ),
+    onSuccess: (data) => {
+      setCredMeta(data);
+      // The values have been handed to the server; drop them from the form.
+      setRoleArn('');
+      setKeys({ accessKeyId: '', secretAccessKey: '', sessionToken: '' });
+      void queryClient.invalidateQueries({ queryKey: ['setup-state'] });
+    },
+  });
+  const run = useMutation({
+    mutationFn: () => apiPost<SetupDescription>('/api/v1/setup/run-automatic', {}),
+    onSuccess: (data) => queryClient.setQueryData(['setup-state'], data),
+  });
+  const resume = useMutation({
+    mutationFn: () => apiPost<SetupDescription>('/api/v1/setup/resume-automatic', {}),
+    onSuccess: (data) => queryClient.setQueryData(['setup-state'], data),
+  });
+
+  // Resume-on-validate (D§13a): the validate popup posts idp-validate to its
+  // opener; the server independently verifies its own validation marker.
+  const resumeMutate = resume.mutate;
+  useEffect(() => {
+    const listener = (event: MessageEvent): void => {
+      const msg = event.data as { type?: string; ok?: boolean } | null;
+      if (
+        event.origin === window.location.origin &&
+        msg?.type === 'idp-validate' &&
+        msg.ok === true
+      ) {
+        resumeMutate();
+      }
+    };
+    window.addEventListener('message', listener);
+    return () => window.removeEventListener('message', listener);
+  }, [resumeMutate]);
+
+  const ran = ['environment-check', 'database', 'object-storage', 'logging'].some(
+    (s) => state.steps[s] !== undefined,
+  );
+  const credentialsReady = state.credentialsConfigured || credMeta !== null;
+
+  return (
+    <div className="space-y-6">
+      <p className="text-sm text-text-muted">
+        The installer executes every automatable step in order — environment check, database schema,
+        object storage, logging — then pauses for the sign-in provider work, which needs your
+        identity provider’s console. Temporary credentials are held in server memory only and become
+        unusable when setup completes.
+      </p>
+
+      <section className="space-y-4 rounded-lg border border-border-token p-4">
+        <h3 className="font-medium text-text">Temporary elevated credentials</h3>
+        <fieldset className="space-y-2">
+          <legend className="sr-only">Credential type</legend>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name="cred-mode"
+              checked={credMode === 'ROLE'}
+              onChange={() => setCredMode('ROLE')}
+            />
+            <span className="text-text">Assumable role ARN (recommended)</span>
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name="cred-mode"
+              checked={credMode === 'KEYS'}
+              onChange={() => setCredMode('KEYS')}
+            />
+            <span className="text-text">Temporary access keys</span>
+          </label>
+        </fieldset>
+        {credMode === 'ROLE' ? (
+          <Field label="Role ARN">
+            <input
+              className={inputClass}
+              value={roleArn}
+              onChange={(e) => setRoleArn(e.target.value)}
+              placeholder="arn:aws:iam::123456789012:role/asset-mgr-setup"
+            />
+          </Field>
+        ) : (
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Access key ID">
+              <input
+                className={inputClass}
+                value={keys.accessKeyId}
+                onChange={(e) => setKeys((k) => ({ ...k, accessKeyId: e.target.value }))}
+                autoComplete="off"
+              />
+            </Field>
+            <Field label="Secret access key">
+              <input
+                className={inputClass}
+                type="password"
+                value={keys.secretAccessKey}
+                onChange={(e) => setKeys((k) => ({ ...k, secretAccessKey: e.target.value }))}
+                autoComplete="off"
+              />
+            </Field>
+            <Field label="Session token (optional)">
+              <input
+                className={inputClass}
+                type="password"
+                value={keys.sessionToken}
+                onChange={(e) => setKeys((k) => ({ ...k, sessionToken: e.target.value }))}
+                autoComplete="off"
+              />
+            </Field>
+          </div>
+        )}
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            className={buttonClass}
+            disabled={
+              credentials.isPending ||
+              (credMode === 'ROLE' ? !roleArn : !keys.accessKeyId || !keys.secretAccessKey)
+            }
+            onClick={() =>
+              credentials.mutate(
+                credMode === 'ROLE'
+                  ? { roleArn }
+                  : {
+                      accessKeyId: keys.accessKeyId,
+                      secretAccessKey: keys.secretAccessKey,
+                      ...(keys.sessionToken ? { sessionToken: keys.sessionToken } : {}),
+                    },
+              )
+            }
+          >
+            {credentials.isPending ? 'Configuring…' : 'Use these credentials'}
+          </button>
+          {credentialsReady && (
+            <span className="text-sm text-emerald-700 dark:text-emerald-300">
+              Credentials configured
+              {credMeta ? ` (${credMeta.source}, expire ${credMeta.expiresAt})` : ''}
+            </span>
+          )}
+        </div>
+        {credentials.error != null && (
+          <p className="text-sm text-red-700 dark:text-red-300">
+            {problemMessage(credentials.error)}
+          </p>
+        )}
+        <p className="text-xs text-text-muted">
+          Optional: without credentials the installer still runs, limited to what the task role
+          allows (existing resources are verified rather than created).
+        </p>
+      </section>
+
+      <div className="flex gap-2">
+        <button
+          type="button"
+          className={primaryButtonClass}
+          disabled={run.isPending || state.automaticState === 'waiting_for_sso'}
+          onClick={() => run.mutate()}
+        >
+          {run.isPending ? 'Running…' : ran ? 'Re-run automatic setup' : 'Run automatic setup'}
+        </button>
+      </div>
+      {run.error != null && (
+        <p className="text-sm text-red-700 dark:text-red-300">{problemMessage(run.error)}</p>
+      )}
+
+      {ran && (
+        <ul className="space-y-2" aria-label="Automatic run progress">
+          {state.requiredSteps
+            .filter((s) => s !== 'sso' && s !== 'lets-get-started')
+            .map((step) => (
+              <li key={step} className="flex items-start gap-2 text-sm">
+                <StatusChip status={state.steps[step]?.status ?? 'pending'} />
+                <span>
+                  <span className="font-medium text-text">{STEP_LABELS[step]}</span>{' '}
+                  {state.steps[step]?.output && (
+                    <span className="text-text-muted">— {state.steps[step]?.output}</span>
+                  )}
+                </span>
+              </li>
+            ))}
+        </ul>
+      )}
+
+      {state.automaticState === 'waiting_for_sso' && (
+        <section className="space-y-4 rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-700 dark:bg-amber-900/20">
+          <h3 className="font-medium text-text">Paused: sign-in provider setup</h3>
+          <p className="text-sm text-text-muted">
+            Identity-provider registration happens in your provider’s console and can’t be
+            automated. Configure a provider below, then press “Validate sign-in” — the run resumes
+            automatically when the validation round-trip succeeds.
+          </p>
+          <SsoProviderCard idp="google" />
+          <SsoProviderCard idp="microsoft" />
+          {resume.error != null && (
+            <p className="text-sm text-red-700 dark:text-red-300">{problemMessage(resume.error)}</p>
+          )}
+        </section>
+      )}
+
+      {state.automaticState === 'resumed' && (
+        <section className="space-y-4 rounded-lg border border-border-token p-4">
+          <h3 className="font-medium text-text">Validated — sign in to finish</h3>
+          <p className="text-sm text-text-muted">
+            Sign in through the validated provider, then press “Bind this account”. The installer
+            finishes the remaining steps and completes setup on its own.
+          </p>
+          <SsoPanel state={state} onNext={() => undefined} />
+        </section>
+      )}
+    </div>
+  );
+}
+
 function ReviewPanel({ state }: { state: SetupDescription }) {
   const queryClient = useQueryClient();
   const complete = useMutation({
@@ -857,16 +1116,108 @@ function ReviewPanel({ state }: { state: SetupDescription }) {
   );
 }
 
+/** Completion page (P8-10, FR-183 #8): per-step report with actors, the
+ *  self-verification results, the generated least-privilege runtime policy,
+ *  revocation instructions, and the downloadable action log. */
 function CompletionScreen() {
+  const report = useQuery({
+    queryKey: ['setup-completion-report'],
+    queryFn: () => apiGet<CompletionReport>('/api/v1/setup/completion-report'),
+    retry: false,
+  });
+  const [copied, setCopied] = useState(false);
+  const data = report.data;
+  const policyJson = data ? JSON.stringify(data.policy, null, 2) : '';
   return (
-    <div className="mx-auto mt-24 w-full max-w-lg rounded-lg border border-border-token bg-surface p-8 text-center">
-      <h1 className="text-2xl font-semibold text-text">Setup is complete</h1>
-      <p className="mt-3 text-sm text-text-muted">
-        Your account is now the App Admin. The setup token has been invalidated.
-      </p>
-      <a className={cn(primaryButtonClass, 'mt-6 inline-block')} href="/">
-        Go to the dashboard
-      </a>
+    <div className="mx-auto mt-12 w-full max-w-3xl space-y-8 rounded-lg border border-border-token bg-surface p-8">
+      <div className="text-center">
+        <h1 className="text-2xl font-semibold text-text">Congratulations — Setup is Complete!</h1>
+        <p className="mt-3 text-sm text-text-muted">
+          Your account is now the App Admin. The setup token has been invalidated.
+        </p>
+        <a className={cn(primaryButtonClass, 'mt-4 inline-block')} href="/">
+          Go to the dashboard
+        </a>
+      </div>
+
+      {report.isLoading && <p className="text-sm text-text-muted">Loading completion report…</p>}
+
+      {data && (
+        <>
+          <section className="space-y-2">
+            <h2 className="text-lg font-semibold text-text">What was done</h2>
+            <ul className="space-y-1.5" aria-label="Completion report steps">
+              {data.steps.map((row) => (
+                <li key={row.step} className="flex items-start gap-2 text-sm">
+                  <StatusChip status={row.status} />
+                  <span>
+                    <span className="font-medium text-text">
+                      {STEP_LABELS[row.step] ?? row.step}
+                    </span>{' '}
+                    <span className="text-text-muted">
+                      by {row.actor === 'installer' ? 'the installer' : 'you'}
+                      {row.output ? ` — ${row.output}` : row.summary ? ` — ${row.summary}` : ''}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-lg font-semibold text-text">Verification</h2>
+            <ul className="space-y-1.5" aria-label="Verification results">
+              {data.verification.map((v) => (
+                <li key={v.check} className="flex items-start gap-2 text-sm">
+                  <StatusChip status={v.ok ? 'ok' : 'failed'} />
+                  <span>
+                    <span className="font-medium text-text">{v.check}</span>{' '}
+                    <span className="text-text-muted">— {v.detail}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-lg font-semibold text-text">Least-privilege runtime policy</h2>
+            <p className="text-sm text-text-muted">
+              Generated from this run’s resources. Terraform-managed installations already carry it;
+              attach it to the task role only if this installation was configured by hand. Values
+              marked <code>REPLACE_WITH_…</code> need your account-specific ARNs.
+            </p>
+            <pre className="max-h-72 overflow-auto rounded-md bg-surface-raised p-3 text-xs text-text">
+              {policyJson}
+            </pre>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                className={buttonClass}
+                onClick={() => {
+                  void navigator.clipboard.writeText(policyJson).then(() => {
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1500);
+                  });
+                }}
+              >
+                {copied ? 'Copied' : 'Copy policy JSON'}
+              </button>
+              <a className={buttonClass} href="/api/v1/setup/action-log" download>
+                Download action log
+              </a>
+            </div>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-lg font-semibold text-text">Revoke temporary privileges</h2>
+            <ol className="list-decimal space-y-1.5 pl-5 text-sm text-text-muted">
+              {data.revocation.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ol>
+          </section>
+        </>
+      )}
     </div>
   );
 }
@@ -898,7 +1249,8 @@ export function SetupWizardPage() {
       .then((data) => {
         queryClient.setQueryData(['setup-state'], data);
         setEntered(true);
-        if (data.steps.sso?.status === 'in_progress') setActive('sso');
+        if (data.mode === 'AUTOMATIC') setActive('environment-check');
+        else if (data.steps.sso?.status === 'in_progress') setActive('sso');
       })
       .catch(() => undefined);
   }, [entered, queryClient]);
@@ -956,6 +1308,30 @@ export function SetupWizardPage() {
     const idx = stepList.indexOf(active);
     if (idx >= 0 && idx < stepList.length - 1) setActive(stepList[idx + 1]);
   };
+
+  // Automatic mode (P8-10): after the mode choice the orchestrator panel
+  // replaces the step-by-step navigation.
+  if (data.mode === 'AUTOMATIC' && active !== 'lets-get-started') {
+    return (
+      <div className="min-h-screen bg-background">
+        <div className="mx-auto max-w-3xl px-4 py-10">
+          <div className="mb-4 flex items-center justify-between">
+            <h1 className="text-lg font-semibold text-text">First-run setup — automatic</h1>
+            <button
+              type="button"
+              className={buttonClass}
+              onClick={() => setActive('lets-get-started')}
+            >
+              Back to mode choice
+            </button>
+          </div>
+          <main className="rounded-lg border border-border-token bg-surface p-6">
+            <AutomaticPanel state={data} />
+          </main>
+        </div>
+      </div>
+    );
+  }
 
   const panel = (): React.ReactNode => {
     switch (active) {

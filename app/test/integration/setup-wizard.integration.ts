@@ -1,5 +1,6 @@
 /**
- * P8-09 AC (FR-183/184, FR-161, D§13a) — first-run setup wizard, guided flow:
+ * P8-09/P8-10 AC (FR-183/184, FR-161, NFR-204/205, D§13a) — first-run setup
+ * wizard, guided + automatic flows:
  *  - token gate: invalid and expired tokens rejected (uniform 401), 5/min
  *    rate limit (429), reuse after completion rejected
  *  - setup mode: non-exempt API routes refuse with `setup/incomplete`
@@ -13,6 +14,10 @@
  *    passed state (empty vs. pre-provisioned is the AWS live-smoke half)
  *  - completing setup grants App Admin exactly once and invalidates the
  *    token; a second complete is rejected
+ *  - automatic mode (P8-10): completes against a fixture account, pauses
+ *    at SSO, resumes only on the server-side validation marker; temporary
+ *    credentials never echo and become unusable after completion; the
+ *    completion report carries the run's generated policy + action log
  *
  * All FIXTURE values are synthetic placeholders, not credentials.
  */
@@ -21,6 +26,7 @@ jest.mock('openid-client', () => ({}));
 import { Controller, INestApplication, Module, Param, Post, Req } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
+import { getStorageToken } from '@nestjs/throttler';
 import type { Request } from 'express';
 import request from 'supertest';
 import type TestAgent from 'supertest/lib/agent';
@@ -38,7 +44,9 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 import { SECRET_STORE, type SecretStore } from '../../src/settings/secret-store';
 import { LogDestinationProvisioner } from '../../src/settings/log-destination-provisioner';
 import { AssetsModule } from '../../src/assets/assets.module';
+import { SetupCredentialStore, STS_CLIENT } from '../../src/setup/setup-credentials';
 import { SetupModule } from '../../src/setup/setup.module';
+import { SetupService } from '../../src/setup/setup.service';
 import { SETUP_TOKEN_SECRET_NAME } from '../../src/setup/setup-token.service';
 
 const RUN = `p809-${Date.now()}`;
@@ -89,7 +97,15 @@ const SETTINGS_KEYS = [
   'logging_config',
   'database_config',
   'object_storage_config',
+  'idp_validation',
 ];
+
+/** Fixture STS seam (P8-10): synthetic material, never a real credential. */
+const STS_FIXTURE = {
+  accessKeyId: 'ASIAFIXTURE0000000000',
+  secretAccessKey: `${RUN}-fixture-sts-secret-material`,
+  sessionToken: `${RUN}-fixture-sts-session-token`,
+};
 
 const GOOGLE_IDP = {
   clientId: `${RUN}.apps.googleusercontent.com`,
@@ -156,7 +172,13 @@ describe('First-run setup wizard — guided flow (P8-09, FR-183)', () => {
   };
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [SetupTestModule] }).compile();
+    const moduleRef = await Test.createTestingModule({ imports: [SetupTestModule] })
+      .overrideProvider(STS_CLIENT)
+      .useValue({
+        assumeRole: (_roleArn: string, durationSeconds: number) =>
+          Promise.resolve({ ...STS_FIXTURE, expiresAt: Date.now() + durationSeconds * 1000 }),
+      })
+      .compile();
     app = moduleRef.createNestApplication();
     // Same prefix as production (main.ts) — the setup-mode guard's /api/
     // path matching and exemptions are exercised for real.
@@ -457,6 +479,165 @@ describe('First-run setup wizard — guided flow (P8-09, FR-183)', () => {
       expect((reuse.body as { type: string }).type).toContain('setup/already-complete');
     });
   });
+  describe('automatic mode (P8-10, FR-183 #7/#8, NFR-204/205)', () => {
+    let agent: TestAgent;
+    let credStore: SetupCredentialStore;
+
+    beforeAll(async () => {
+      await startSetupRun();
+      await putToken();
+      await prisma.query(`DELETE FROM app_settings WHERE key = 'idp_validation'`);
+      // The 5-second setup-mode cache may still hold the guided flow's
+      // completed verdict; drop it so the guard sees the fresh run.
+      app.get(SetupService).invalidateModeCache();
+      // The guided suite already spent most of the shared 5/min token-gate
+      // budget; reset the throttler window so this block's single (valid)
+      // entry isn't starved. The rate limit itself is tested last.
+      app.get<{ storage: Map<string, unknown> }>(getStorageToken()).storage.clear();
+      credStore = app.get(SetupCredentialStore);
+      agent = await enterSetup();
+    });
+
+    it('accepts a role ARN through the STS seam and returns metadata only (NFR-204)', async () => {
+      const res = await agent
+        .post('/api/v1/setup/credentials')
+        .set(XRW)
+        .send({ roleArn: 'arn:aws:iam::123456789012:role/asset-mgr-setup' })
+        .expect(200);
+      const body = res.body as { configured: boolean; source: string; expiresAt: string };
+      expect(body.configured).toBe(true);
+      expect(body.source).toBe('ASSUMED_ROLE');
+      expect(Date.parse(body.expiresAt)).toBeGreaterThan(Date.now());
+      // The credential values never appear in any response.
+      expect(JSON.stringify(res.body)).not.toContain('fixture-sts');
+
+      const state = await agent.get('/api/v1/setup/state').expect(200);
+      const desc = state.body as { credentialsConfigured: boolean };
+      expect(desc.credentialsConfigured).toBe(true);
+      expect(JSON.stringify(state.body)).not.toContain('fixture-sts');
+
+      // And never the audit log (metadata-only audit row).
+      const audit = await prisma.query(
+        `SELECT after FROM audit_log WHERE action = 'setup.credentials.configured'
+         ORDER BY occurred_at DESC LIMIT 1`,
+      );
+      expect(JSON.stringify(audit.rows[0])).not.toContain('fixture-sts');
+    });
+
+    it('runs the orchestrator through the automatable steps and pauses at SSO', async () => {
+      // The orchestrator refuses without the mode choice.
+      await agent.post('/api/v1/setup/run-automatic').set(XRW).expect(409);
+      await agent.put('/api/v1/setup/mode').set(XRW).send({ mode: 'AUTOMATIC' }).expect(200);
+
+      const res = await agent.post('/api/v1/setup/run-automatic').set(XRW).expect(200);
+      const body = res.body as {
+        steps: Record<string, { status: string; actor: string } | undefined>;
+        automaticState: string | null;
+      };
+      for (const step of ['environment-check', 'database', 'object-storage', 'logging']) {
+        expect(body.steps[step]?.status).toBe('passed');
+        expect(body.steps[step]?.actor).toBe('installer');
+      }
+      expect(body.steps.sso).toBeUndefined();
+      expect(body.automaticState).toBe('waiting_for_sso');
+
+      // Still in setup mode while paused: non-exempt API refuses.
+      await agent.post('/api/v1/auth/probe-login/VIEW_ONLY').set(XRW).expect(201);
+      const blocked = await agent.get('/api/v1/assets').expect(503);
+      expect((blocked.body as { type: string }).type).toContain('setup/incomplete');
+    });
+
+    it('resumes only on the server-side validation marker, not the client’s word', async () => {
+      // No marker yet: the client claiming success is not enough.
+      const refused = await agent.post('/api/v1/setup/resume-automatic').set(XRW).expect(409);
+      expect((refused.body as { detail?: string }).detail).toContain('Validate sign-in');
+
+      // Configure a provider, then simulate the OIDC callback's validation
+      // marker (the popup round-trip writes this row — oidc.service.ts).
+      await agent.post('/api/v1/setup/steps/sso/google').set(XRW).send(GOOGLE_IDP).expect(200);
+      await prisma.query(
+        `INSERT INTO app_settings (key, value, updated_at) VALUES ('idp_validation', $1::jsonb, now())
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+        [JSON.stringify({ idp: 'google', validatedAt: new Date().toISOString() })],
+      );
+
+      const res = await agent.post('/api/v1/setup/resume-automatic').set(XRW).expect(200);
+      expect((res.body as { automaticState: string | null }).automaticState).toBe('resumed');
+    });
+
+    it('bind self-completes the run; temporary credentials become unusable (NFR-205)', async () => {
+      expect(credStore.size).toBeGreaterThan(0);
+
+      const res = await agent.post('/api/v1/setup/bind').set(XRW).expect(200);
+      const body = res.body as {
+        completedAt: string | null;
+        steps: Record<string, { status: string; actor: string } | undefined>;
+      };
+      // The installer finished the run on its own: deferrables skipped,
+      // setup completed, without a separate /complete call.
+      expect(body.completedAt).toBeTruthy();
+      for (const step of ['workspace', 'email', 'ai']) {
+        expect(body.steps[step]?.status).toBe('skipped');
+        expect(body.steps[step]?.actor).toBe('installer');
+      }
+
+      const user = await prisma.query(`SELECT role FROM users WHERE idp_subject = $1`, [
+        `${RUN}-VIEW_ONLY`,
+      ]);
+      expect((user.rows[0] as { role: string }).role).toBe('APP_ADMIN');
+
+      // Temporary credentials are discarded at completion.
+      expect(credStore.size).toBe(0);
+
+      const status = await request(server()).get('/api/v1/setup/status').expect(200);
+      expect(status.body).toEqual({ setupMode: false });
+    });
+
+    it('serves the completion report (run-scoped policy) and the action log (FR-183 #8)', async () => {
+      const res = await agent.get('/api/v1/setup/completion-report').expect(200);
+      const body = res.body as {
+        completedAt: string;
+        steps: Array<{ step: string; actor: string; status: string }>;
+        verification: Array<{ check: string; ok: boolean }>;
+        policy: { Statement: Array<{ Resource: string[] | string }> };
+        revocation: string[];
+      };
+      expect(body.completedAt).toBeTruthy();
+      expect(body.steps.find((s) => s.step === 'database')?.actor).toBe('installer');
+      expect(body.steps.find((s) => s.step === 'sso')?.actor).toBe('administrator');
+      expect(body.verification.every((v) => v.ok)).toBe(true);
+      expect(body.revocation.length).toBeGreaterThan(0);
+
+      // Policy ARNs are the run's own or explicit REPLACE markers — nothing
+      // foreign. `*` resources are the template's non-scopable API
+      // statements (D§16); the template-parity half is unit-tested.
+      const arns = body.policy.Statement.flatMap((s) =>
+        Array.isArray(s.Resource) ? s.Resource : [s.Resource],
+      );
+      expect(arns.length).toBeGreaterThan(0);
+      for (const arn of arns) {
+        expect(
+          arn === '*' ||
+            arn.includes('REPLACE_WITH_') ||
+            arn.startsWith('arn:aws:s3:::') ||
+            arn.startsWith('arn:aws:logs:') ||
+            arn.startsWith('arn:aws:secretsmanager:'),
+        ).toBe(true);
+      }
+      // The bucket recorded by this run's object-storage step is present.
+      expect(arns.some((a) => a.startsWith('arn:aws:s3:::'))).toBe(true);
+      expect(JSON.stringify(body)).not.toContain('fixture-sts');
+
+      const log = await agent.get('/api/v1/setup/action-log').expect(200);
+      expect(log.headers['content-type']).toContain('application/x-ndjson');
+      const lines = log.text.trim().split('\n');
+      expect(lines.length).toBeGreaterThan(3);
+      expect(lines.some((l) => l.includes('setup.automatic.paused_sso'))).toBe(true);
+      expect(lines.some((l) => l.includes('setup.completed'))).toBe(true);
+      expect(log.text).not.toContain('fixture-sts');
+    });
+  });
+
   // Runs last: exhausting the 5/min budget would starve every earlier
   // /setup/session call in this suite (shared per-IP throttler bucket).
   describe('token-attempt rate limit (D§13a)', () => {

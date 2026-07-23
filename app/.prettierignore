@@ -1,5 +1,8 @@
 dist/
 generated/
+# Byte-identical copy of infra/modules/ecs/runtime-policy.json.tftpl (D§16);
+# reformatting would break the parity unit test (policy-generator.spec.ts).
+src/setup/runtime-policy.template.json
 coverage/
 test-results/
 playwright-report/

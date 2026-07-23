@@ -98,7 +98,11 @@ function makeService(opts: {
   const users = { upsertFromIdp: upsert } as unknown as UsersService;
   const config = { appOrigin: 'http://localhost:3000' } as ConfigService;
   const lib = makeLib(opts.claims === undefined ? googleClaims : opts.claims);
-  return { service: new OidcService(idpConfig, users, config, lib), upsert };
+  // Validation-marker upsert (P8-10) is fire-and-forget for these flows.
+  const prisma = {
+    query: jest.fn(() => Promise.resolve({ rows: [], rowCount: 0 })),
+  } as unknown as import('../prisma/prisma.service').PrismaService;
+  return { service: new OidcService(idpConfig, users, config, prisma, lib), upsert };
 }
 
 const callbackUrl = (state: string): URL =>

@@ -251,10 +251,12 @@ describe('assets API ↔ OpenAPI contract (P4-04, D§6)', () => {
             const isMetadata =
               resolved.type === 'object' &&
               !!(resolved.properties as Record<string, unknown> | undefined)?.configured;
-            // Closed enums (e.g. credentialSource: TASK_ROLE|…) cannot carry
-            // secret material — only free-form fields are offenders.
+            // Closed enums (e.g. credentialSource: TASK_ROLE|…) and booleans
+            // (e.g. credentialsConfigured) cannot carry secret material —
+            // only free-form fields are offenders.
             const isClosedEnum = Array.isArray(resolved.enum);
-            if (!isMetadata && !isClosedEnum) offenders.push(`${trail}.${name}`);
+            const isBoolean = resolved.type === 'boolean';
+            if (!isMetadata && !isClosedEnum && !isBoolean) offenders.push(`${trail}.${name}`);
           }
           walk(sub, `${trail}.${name}`, seen);
         }
