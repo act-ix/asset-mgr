@@ -4,6 +4,24 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Asset Manager</title>
+    <!-- Pre-hydration theme script (D§11.3): applies the last-known theme
+         from the localStorage mirror before first paint so there is no
+         flash of the wrong theme. The server value is authoritative and
+         re-syncs this mirror once /me resolves (FR-177). -->
+    <script>
+      (function () {
+        try {
+          var pref = localStorage.getItem('theme');
+          var dark =
+            pref === 'dark' ||
+            ((pref === null || pref === 'system') &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (dark) document.documentElement.classList.add('dark');
+        } catch (e) {
+          /* storage unavailable: default light */
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

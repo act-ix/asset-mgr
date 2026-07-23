@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { apiGet, ApiError } from '@/lib/api';
+import { applyTheme, isThemePreference, watchSystemTheme } from '@/lib/theme';
 
 /** Client-side timeout choreography (P3-05, NFR-202, D§7.3): warn at 55 min
  *  idle, sign out at 60 min to match the server's rolling window. */
@@ -16,18 +17,36 @@ export const IDLE_LOGOUT_MS = 60 * 60 * 1000;
 const CHECK_INTERVAL_MS = 15 * 1000;
 const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
 
+export interface UserPreferences {
+  theme?: 'light' | 'dark' | 'system';
+  emailNotifications?: boolean;
+}
+
 export interface SessionUser {
   id: string;
   email: string;
   displayName: string;
   role: string;
-  preferences: unknown;
+  preferences: UserPreferences | null;
 }
 
 const SessionContext = createContext<SessionUser | null>(null);
+const SessionUpdateContext = createContext<(prefs: UserPreferences) => void>(() => undefined);
 
 export function useSessionUser(): SessionUser | null {
   return useContext(SessionContext);
+}
+
+/** Lets the profile page push saved preferences back into the session
+ *  context (and the theme) without a full /me refetch (FR-176). */
+export function useUpdateSessionPreferences(): (prefs: UserPreferences) => void {
+  return useContext(SessionUpdateContext);
+}
+
+/** Server value is authoritative (FR-177): apply + mirror on every load. */
+function syncTheme(preferences: UserPreferences | null): void {
+  const pref = preferences?.theme;
+  applyTheme(isThemePreference(pref) ? pref : 'system');
 }
 
 function redirectToLogin(reason: string): void {
@@ -52,7 +71,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     apiGet<SessionUser>('/api/v1/me')
       .then((me) => {
-        if (!cancelled) setUser(me);
+        if (cancelled) return;
+        setUser(me);
+        syncTheme(me.preferences);
       })
       .catch(() => {
         // ApiError 401 already redirected; anything else falls through to
@@ -61,6 +82,27 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  // Follow OS scheme changes while the preference is `system` (D§11.3).
+  const userRef = useRef<SessionUser | null>(null);
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+  useEffect(() => {
+    return watchSystemTheme(() => {
+      const pref = userRef.current?.preferences?.theme;
+      return isThemePreference(pref) ? pref : 'system';
+    });
+  }, []);
+
+  const updatePreferences = useCallback((prefs: UserPreferences) => {
+    setUser((current) => {
+      if (!current) return current;
+      const merged = { ...current.preferences, ...prefs };
+      syncTheme(merged);
+      return { ...current, preferences: merged };
+    });
   }, []);
 
   useEffect(() => {
@@ -112,7 +154,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   return (
     <SessionContext.Provider value={user}>
-      {children}
+      <SessionUpdateContext.Provider value={updatePreferences}>
+        {children}
+      </SessionUpdateContext.Provider>
       {warned && (
         <div
           role="dialog"

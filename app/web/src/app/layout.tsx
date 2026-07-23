@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { NavLink, Outlet } from 'react-router';
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet } from 'react-router';
 import { useSessionUser } from '@/features/auth/session-provider';
 import { NotificationBell } from '@/features/notifications/notification-bell';
 import { apiPost } from '@/lib/api';
@@ -22,6 +22,24 @@ const navLinkClass = ({ isActive }: { isActive: boolean }): string =>
 export function AppLayout() {
   const user = useSessionUser();
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  // Close the popover on outside click or Escape (FR-175).
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (e: PointerEvent): void => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
 
   const signOut = (): void => {
     apiPost<void>('/api/v1/auth/logout', {})
@@ -49,7 +67,7 @@ export function AppLayout() {
             </NavLink>
           )}
         </nav>
-        <div className="relative border-t border-border-token p-3">
+        <div ref={menuRef} className="relative border-t border-border-token p-3">
           <button
             type="button"
             onClick={() => setMenuOpen((open) => !open)}
@@ -71,8 +89,27 @@ export function AppLayout() {
           {menuOpen && (
             <div
               role="menu"
+              aria-label="User menu"
               className="absolute bottom-full left-3 right-3 mb-1 rounded-md border border-border-token bg-surface py-1 shadow-lg"
             >
+              <Link
+                to="/profile"
+                role="menuitem"
+                onClick={() => setMenuOpen(false)}
+                className="block w-full px-3 py-2 text-left text-sm text-text-muted hover:bg-surface-raised hover:text-text"
+              >
+                Profile
+              </Link>
+              {user?.role === 'APP_ADMIN' && (
+                <Link
+                  to="/settings"
+                  role="menuitem"
+                  onClick={() => setMenuOpen(false)}
+                  className="block w-full px-3 py-2 text-left text-sm text-text-muted hover:bg-surface-raised hover:text-text"
+                >
+                  System Settings
+                </Link>
+              )}
               <button
                 type="button"
                 role="menuitem"

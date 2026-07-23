@@ -8,6 +8,7 @@ import { DashboardPage } from '@/features/dashboard/dashboard-page';
 import { DecommissionWizardPage } from '@/features/decommission/decommission-wizard-page';
 import { LoginPage } from '@/features/auth/login-page';
 import { SessionProvider } from '@/features/auth/session-provider';
+import { ProfilePage } from '@/features/profile/profile-page';
 import { ReportPage } from '@/features/reports/report-page';
 import { ReportsIndexPage } from '@/features/reports/reports-index-page';
 import { SettingsPage } from '@/features/settings/settings-page';
@@ -51,6 +52,7 @@ const router = createBrowserRouter([
         element: <ReportPage />,
         errorElement: <RouteErrorBoundary />,
       },
+      { path: 'profile', element: <ProfilePage />, errorElement: <RouteErrorBoundary /> },
       { path: 'settings', element: <SettingsPage />, errorElement: <RouteErrorBoundary /> },
     ],
   },
