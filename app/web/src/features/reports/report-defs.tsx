@@ -181,7 +181,8 @@ function TotalsTable({
       data-testid={testId}
     >
       <table className="w-full text-left text-sm">
-        <thead className="border-b border-border-token bg-surface-raised text-xs uppercase tracking-wide text-text-muted">
+        {/* Full text token: muted-on-raised misses WCAG AA in light (NFR-211). */}
+        <thead className="border-b border-border-token bg-surface-raised text-xs uppercase tracking-wide text-text">
           <tr>
             {headers.map((h) => (
               <th key={h} scope="col" className="px-3 py-2 font-medium">

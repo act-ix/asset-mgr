@@ -199,7 +199,7 @@ This document provides the **inverse view** the other baselines do not: for ever
 | Req | Method | AC | Owning suite / task | Test / evidence reference | Status |
 |---|---|---|---|---|---|
 | NFR-210 | Demonstration | — | P10-05 (desktop + tablet review) | — | Planned |
-| NFR-211 | E2E | — | P8-07 (axe-core, both themes) | — | Planned |
+| NFR-211 | E2E | — | P8-07 (axe-core, both themes) | P8-07 (2026-07-23): `app/e2e/theme-contrast.e2e.ts` — `@axe-core/playwright` color-contrast scan on dashboard, asset list, asset form, and the value report in light and dark (8 scans, fixtures render every badge severity, status chips, the inactive-assignee warning, and charts with axis labels); zero violations. Found + fixed: muted-on-raised text (~4.3:1 in the light palette) on table headers, neutral badges, and form step pills; login page and idle dialog were hard-coded light. Charts already token-driven (`var(--primary)` etc.) | Pass |
 | NFR-212 | E2E | — | P9-03 (unsaved warning; confirmations) | P4-07 (2026-07-21): unsaved-changes warning in `app/e2e/asset-form.e2e.ts`. P8-02 (2026-07-22): decommission is confirmation-gated — dedicated review step shows the book value to be frozen and computed gain/loss before submit (`app/e2e/decommission.e2e.ts`). Delete-attachment confirmation covered in P5-05. Remaining consolidation P9-03 | In progress (P9-03 remaining) |
 | NFR-213 | E2E | — | P9-03 (table interactions) | — | Planned |
 | NFR-214 (S) | Analysis + E2E | — | P10-05 (ALB p95 review); P9-03 (dashboard timing) | — | Planned |

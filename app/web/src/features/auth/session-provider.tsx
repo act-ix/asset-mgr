@@ -146,7 +146,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   if (!user) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">
+      <div className="flex min-h-screen items-center justify-center bg-background text-sm text-text-muted">
         Loading…
       </div>
     );
@@ -164,11 +164,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           aria-labelledby="idle-warning-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60"
         >
-          <div className="w-full max-w-sm rounded-lg bg-white p-6 shadow-xl">
+          <div className="w-full max-w-sm rounded-lg border border-border-token bg-surface p-6 text-text shadow-xl">
             <h2 id="idle-warning-title" className="text-lg font-semibold">
               Still there?
             </h2>
-            <p className="mt-2 text-sm text-slate-600">
+            <p className="mt-2 text-sm text-text-muted">
               You have been inactive for a while. For your security you will be signed out in 5
               minutes.
             </p>
@@ -177,7 +177,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
                 type="button"
                 onClick={staySignedIn}
                 disabled={extending}
-                className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+                className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-white disabled:opacity-50 dark:text-slate-900"
               >
                 {extending ? 'One moment…' : 'Stay signed in'}
               </button>

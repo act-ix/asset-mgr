@@ -66,7 +66,9 @@ export function DataTable<T>({
   return (
     <div className="overflow-x-auto rounded-lg border border-border-token bg-surface">
       <table className="w-full text-left text-sm">
-        <thead className="border-b border-border-token bg-surface-raised text-xs uppercase tracking-wide text-text-muted">
+        {/* Header text uses the full text token: muted-on-raised is ~4.3:1
+            in the light palette, just under WCAG AA (NFR-211, P8-07). */}
+        <thead className="border-b border-border-token bg-surface-raised text-xs uppercase tracking-wide text-text">
           {table.getHeaderGroups().map((headerGroup) => (
             <tr key={headerGroup.id}>
               {headerGroup.headers.map((header) => {

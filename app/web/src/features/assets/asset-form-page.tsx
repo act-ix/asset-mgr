@@ -412,7 +412,7 @@ function AssetForm({ id, initial }: { id?: string; initial?: AssetDetail }) {
                 'rounded-full px-3 py-1',
                 step === index
                   ? 'bg-primary text-white dark:text-slate-900'
-                  : 'bg-surface-raised text-text-muted',
+                  : 'bg-surface-raised text-text', // muted-on-raised misses AA in light (NFR-211)
               )}
             >
               {index + 1}. {label}
