@@ -38,13 +38,13 @@ Variance: agent delivery cost (tokens + AWS) vs. human-labor baseline, with note
 
 ## Running totals
 
-| Metric | Baseline (all 77 tasks) | Actual to date (through Phase 6, 2026-07-22) |
+| Metric | Baseline (all 77 tasks) | Actual to date (through Phase 7, 2026-07-22) |
 |---|---|---|
-| Engineer-days | 126.5 | 69 baseline-days delivered (Phases 0–6) in ~27.1 h agent wall-clock (incl. cross-phase follow-up fixes) |
-| Human-equivalent cost | **$202,400** | $110,400 of baseline delivered |
-| Input tokens | — | Dashboard actuals through Phase 4 (full-export reconciliation 2026-07-21): ~15.15 M cache-write + ~3.29 M fresh + ~332.8 M cache-read; Phases 5–6 estimated ~6.0 M fresh+cache-write on top (reconciles with the Phase-7 export) |
-| Output tokens | — | ~2,238,000 dashboard actuals through Phase 4; Phases 5–6 estimated ~163,000 on top |
-| Agent token cost | — | **~$210 dashboard actuals through Phase 4** + Phase 5 est. ~$13 (likely $20–25) + Phase 6 est. ~$8 (likely $12–16) ≈ **~$235–250 projected**; Phases 5–6 reconcile with the Phase-7 export |
+| Engineer-days | 126.5 | 80.5 baseline-days delivered (Phases 0–7) in ~29 h agent wall-clock (incl. cross-phase follow-up fixes) |
+| Human-equivalent cost | **$202,400** | $128,800 of baseline delivered |
+| Input tokens | — | Dashboard actuals through Phase 4 (full-export reconciliation 2026-07-21): ~15.15 M cache-write + ~3.29 M fresh + ~332.8 M cache-read; Phases 5–7 estimated ~7.7 M fresh+cache-write on top (Phase-7-end export now due) |
+| Output tokens | — | ~2,238,000 dashboard actuals through Phase 4; Phases 5–7 estimated ~230,000 on top |
+| Agent token cost | — | **~$210 dashboard actuals through Phase 4** + Phase 5 est. ~$13 (likely $20–25) + Phase 6 est. ~$8 (likely $12–16) + Phase 7 est. ~$7 (likely $11–15) ≈ **~$245–265 projected**; Phases 5–7 reconcile with the now-due export |
 | AWS spend | — | ~$74/mo dev run-rate; tagged CE view converged from 07-20 (post `propagate_tags` fix): $1.45/day steady |
 
 ## Phase cost reports
@@ -213,6 +213,27 @@ Phase 3 reconciles almost exactly ($24 actual vs ~$23 estimated). The combined P
 1. **Graphify re-evaluation — RESOLVED: pushed to post-Phase-10 wrap-up** (stakeholder decision 2026-07-22). Moved out of the Phase 7 gate; see the updated entry under "Scheduled re-evaluations".
 2. **Token reconciliation — confirmed.** Stakeholder uploads the usage report after Phase 7 (2026-07-22); Phases 5+6 reconcile in the Phase 7 report.
 3. **SES production access** — before launch (P10-02 lists it explicitly), request SES production access in the console so digest email can leave the sandbox; not needed for Phases 7–9.
+
+### Phase 7 Cost Report — 2026-07-22
+
+| Task | Human labor baseline | Input tokens (fresh + cache-write) | Output tokens | Token cost (incl. cache share) | AWS cost delta (monthly) |
+|---|---|---|---|---|---|
+| P7-01 | $3,200 | ~350,000 | ~12,000 | ~$1.40 | $0 |
+| P7-02 | $4,000 | ~250,000 | ~10,000 | ~$1.10 | $0 |
+| P7-03 | $7,200 | ~800,000 | ~30,000 | ~$3.30 | $0 |
+| P7-04 | $4,000 | ~300,000 | ~15,000 | ~$1.60 | $0 |
+| **PHASE TOTAL** | **$18,400** | **~1,700,000** | **~67,000** | **~$7.40** | **$0 (run-rate ≈ $74/mo unchanged)** |
+
+**Estimates pending the stakeholder's usage export:** same method as Phases 5–6 (fresh + cache-write input, output ×2–2.5 for thinking-model reasoning, cache-read share folded in). Applying the Phase-4 correction factor, the true Phase-7 window cost likely lands around **$11–15**. **The Phase-7-end usage export is now due (stakeholder commitment 2026-07-21):** one upload reconciles Phases 5, 6, and 7 together; rows here and in the Phase 5/6 reports will be corrected against it.
+
+**Variance (on estimates):** agent delivery cost ≈ **$7.40** (likely $11–15 actual) vs. an **$18,400** human-labor baseline (~0.08%) at ~1.9 h wall-clock vs. 11.5 estimated engineer-days. Phase highlights: dashboard aggregate API with all valuation in SQL via the shared D§5.3/§5.5 fragments so dashboard totals equal asset-list figures (P7-01); full landing page — summary cards, four Recharts visualizations, FR-171 inactive-assignee warning, FR-132 deep links to the pre-filtered asset list (P7-02); all eight FR-135 report endpoints with whitelisted filter/sort, streaming CSV export with formula-injection guard, AC-14 horizon projections per parameter source with residual floor and category/grand totals, warranty `None` separation, decommission gain/loss from frozen book values with View Only buyer-contact redaction in JSON and CSV, plus the pulled-forward `decommissions` migration with per-type CHECK constraints (P7-03); and the shared report UI shell — `/reports/:reportKey`, per-report defs over one DataTable + one chart each, URL-serialized filter/sort state surviving navigation, CSV export carrying exact state (P7-04). 21 new integration tests, 7 new Playwright tests; suites at phase end: integration 139/139, e2e 38/38, contract 5/5, web unit 18/18.
+
+**AWS actuals (CE, `Project = asset-mgr`):** 07-19 $1.45, 07-20 $1.45, 07-21 $1.45, 07-22 still ingesting — steady ≈ $1.45/day (≈ $74/mo run-rate). Phase 7 created no AWS resources (one DB migration on the existing dev RDS; $0 delta).
+
+**Open stakeholder items exiting Phase 7:**
+1. **Token reconciliation export — due now.** Phase 7 is complete: per the 2026-07-21 agreement, please upload the next full Cursor usage-events export; it reconciles Phases 5+6+7 in one pass and corrects the estimate rows above.
+2. **SES production access** — unchanged, needed before launch (P10-02).
+3. **Phase 8 note:** P8-01 (decommission workflow API) will build on the `decommissions` table that was pulled forward into P7-03 with stakeholder approval — its migration scope is already done.
 
 ## Scheduled re-evaluations
 
