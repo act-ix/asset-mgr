@@ -19,6 +19,23 @@ import {
 } from '../decommissions/decommission-dtos';
 import { employeesQuerySchema, employeesResponseSchema } from '../workspace/employees.controller';
 import {
+  databaseSectionSchema,
+  idpsSectionSchema,
+  integrationsResponseSchema,
+  loggingSectionSchema,
+  probeResultSchema,
+  putAiKeySchema,
+  putDatabaseSchema,
+  putGoogleIdpSchema,
+  putLoggingSchema,
+  putMicrosoftIdpSchema,
+  putWorkspaceSchema,
+  secretMetadataSchema,
+  syncNowResponseSchema,
+  testAiSchema,
+  workspaceSectionSchema,
+} from '../settings/settings-dtos';
+import {
   ageReportQuerySchema,
   ageReportSchema,
   assignmentReportQuerySchema,
@@ -125,6 +142,20 @@ const assetIdParam = {
   in: 'path',
   required: true,
   schema: { type: 'string', format: 'uuid' },
+} as const;
+
+const aiProviderParam = {
+  name: 'provider',
+  in: 'path',
+  required: true,
+  schema: { type: 'string', enum: ['openai', 'anthropic', 'gemini'] },
+} as const;
+
+const idpParam = {
+  name: 'idp',
+  in: 'path',
+  required: true,
+  schema: { type: 'string', enum: ['google', 'microsoft'] },
 } as const;
 
 const categoryParam = {
@@ -284,6 +315,200 @@ export function buildOpenApiDocument(): Record<string, unknown> {
             '403': problemResponse('Role not permitted (View Only)'),
           },
           'x-roles': ['HR_ADMIN', 'APP_ADMIN'],
+        },
+      },
+      '/api/v1/settings/integrations': {
+        get: {
+          operationId: 'getIntegrationSettings',
+          summary:
+            'All integration sections; secrets appear only as { configured, lastFour, updatedAt } (FR-180)',
+          responses: {
+            '200': { description: 'Integration settings', ...json('IntegrationsResponse') },
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('App Admin only'),
+          },
+          'x-roles': ['APP_ADMIN'],
+        },
+      },
+      '/api/v1/settings/ai/{provider}': {
+        put: {
+          operationId: 'putAiKey',
+          summary: 'Store an AI provider API key — write-only, to Secrets Manager (FR-180 #1)',
+          parameters: [aiProviderParam],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/PutAiKey' } },
+            },
+          },
+          responses: {
+            '200': { description: 'Masked key metadata', ...json('SecretMetadata') },
+            '400': problemResponse('Validation failed'),
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('App Admin only'),
+            '404': problemResponse('Unknown provider'),
+          },
+          'x-roles': ['APP_ADMIN'],
+        },
+      },
+      '/api/v1/settings/ai/{provider}/test': {
+        post: {
+          operationId: 'testAiKey',
+          summary:
+            'Minimal authenticated probe with the candidate or stored key; no application data transmitted (D§13, NFR-207)',
+          parameters: [aiProviderParam],
+          requestBody: {
+            required: true,
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/TestAi' } } },
+          },
+          responses: {
+            '200': { description: 'Probe outcome', ...json('ProbeResult') },
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('App Admin only'),
+            '404': problemResponse('Unknown provider'),
+          },
+          'x-roles': ['APP_ADMIN'],
+        },
+      },
+      '/api/v1/settings/database': {
+        put: {
+          operationId: 'putDatabaseSettings',
+          summary:
+            'Database connection settings; password write-only to Secrets Manager (FR-180 #2)',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/PutDatabase' } },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Saved section (password as metadata)',
+              ...json('DatabaseSection'),
+            },
+            '400': problemResponse('Validation failed'),
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('App Admin only'),
+          },
+          'x-roles': ['APP_ADMIN'],
+        },
+      },
+      '/api/v1/settings/database/test': {
+        post: {
+          operationId: 'testDatabaseSettings',
+          summary: 'Throwaway connection with candidate values before saving (D§13)',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/PutDatabase' } },
+            },
+          },
+          responses: {
+            '200': { description: 'Probe outcome', ...json('ProbeResult') },
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('App Admin only'),
+          },
+          'x-roles': ['APP_ADMIN'],
+        },
+      },
+      '/api/v1/settings/workspace': {
+        put: {
+          operationId: 'putWorkspaceSettings',
+          summary:
+            'Workspace sync config; service-account key write-only to Secrets Manager (FR-180 #3)',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/PutWorkspace' } },
+            },
+          },
+          responses: {
+            '200': { description: 'Saved section (key as metadata)', ...json('WorkspaceSection') },
+            '400': problemResponse('Validation failed'),
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('App Admin only'),
+            '422': problemResponse('Key file is not a valid service-account JSON key'),
+          },
+          'x-roles': ['APP_ADMIN'],
+        },
+      },
+      '/api/v1/settings/workspace/sync': {
+        post: {
+          operationId: 'workspaceSyncNow',
+          summary: 'Run the directory sync immediately (advisory-locked, FR-180 #3)',
+          responses: {
+            '200': { description: 'Sync outcome', ...json('SyncNowResponse') },
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('App Admin only'),
+            '422': problemResponse('Sync failed (see Workspace section status)'),
+          },
+          'x-roles': ['APP_ADMIN'],
+        },
+      },
+      '/api/v1/settings/idps/{idp}': {
+        put: {
+          operationId: 'putIdpSettings',
+          summary:
+            'Identity provider config; disabling the last enabled provider is rejected (FR-180 #6)',
+          parameters: [idpParam],
+          requestBody: {
+            required: true,
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/PutIdp' } } },
+          },
+          responses: {
+            '200': {
+              description: 'Saved IdPs section (secrets as metadata)',
+              ...json('IdpsSection'),
+            },
+            '400': problemResponse('Validation failed'),
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('App Admin only'),
+            '404': problemResponse('Unknown identity provider'),
+            '409': problemResponse('Would leave no enabled identity provider'),
+          },
+          'x-roles': ['APP_ADMIN'],
+        },
+      },
+      '/api/v1/settings/logging': {
+        put: {
+          operationId: 'putLoggingSettings',
+          summary:
+            'Logging destination + app-log retention; credentials write-only; provisions folder structure (FR-182)',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/PutLogging' } },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Saved section with provisioning outcome',
+              ...json('LoggingSection'),
+            },
+            '400': problemResponse('Validation failed'),
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('App Admin only'),
+          },
+          'x-roles': ['APP_ADMIN'],
+        },
+      },
+      '/api/v1/settings/logging/test': {
+        post: {
+          operationId: 'testLoggingSettings',
+          summary:
+            'Probe write + remove against the candidate destination; unreachable hosts fail cleanly (FR-182 #3)',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/PutLogging' } },
+            },
+          },
+          responses: {
+            '200': { description: 'Probe outcome', ...json('ProbeResult') },
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('App Admin only'),
+          },
+          'x-roles': ['APP_ADMIN'],
         },
       },
       '/api/v1/assets/bulk/schedule': {
@@ -772,6 +997,22 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           required: ['items'],
         },
         EmployeesResponse: toOutputSchema(employeesResponseSchema),
+        IntegrationsResponse: toOutputSchema(integrationsResponseSchema),
+        SecretMetadata: toOutputSchema(secretMetadataSchema),
+        ProbeResult: toOutputSchema(probeResultSchema),
+        PutAiKey: toSchema(putAiKeySchema),
+        TestAi: toSchema(testAiSchema),
+        PutDatabase: toSchema(putDatabaseSchema),
+        DatabaseSection: toOutputSchema(databaseSectionSchema),
+        PutWorkspace: toSchema(putWorkspaceSchema),
+        WorkspaceSection: toOutputSchema(workspaceSectionSchema),
+        SyncNowResponse: toOutputSchema(syncNowResponseSchema),
+        PutIdp: {
+          oneOf: [toSchema(putGoogleIdpSchema), toSchema(putMicrosoftIdpSchema)],
+        },
+        IdpsSection: toOutputSchema(idpsSectionSchema),
+        PutLogging: toSchema(putLoggingSchema),
+        LoggingSection: toOutputSchema(loggingSectionSchema),
         DecommissionRequest: toSchema(decommissionRequestSchema),
         DecommissionPatch: toSchema(decommissionPatchSchema),
         DecommissionDetail: toOutputSchema(decommissionDetailSchema),

@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import * as oidc from 'openid-client';
 import { z } from 'zod';
 import { ConfigService } from '../config/config.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { SECRET_STORE, type SecretStore } from '../settings/secret-store';
 
 export type IdpName = 'google' | 'microsoft';
 
@@ -15,6 +16,8 @@ const idpConfigSchema = z
         clientId: z.string().min(1),
         // Optional Google Workspace domain restriction (hd claim check).
         hd: z.string().min(1).optional(),
+        // Per-provider enable/disable (FR-180 #6); absent = enabled.
+        enabled: z.boolean().optional(),
       })
       .optional(),
     microsoft: z
@@ -22,6 +25,7 @@ const idpConfigSchema = z
         clientId: z.string().min(1),
         // Tenant-specific issuer — never 'common' (D§7.1).
         tenantId: z.string().min(1),
+        enabled: z.boolean().optional(),
       })
       .optional(),
   })
@@ -57,6 +61,7 @@ export class IdpConfigService {
   constructor(
     private readonly config: ConfigService,
     private readonly prisma: PrismaService,
+    @Inject(SECRET_STORE) private readonly secrets: SecretStore,
   ) {}
 
   /** Called by settings writes (FR-180 #6) — next login re-resolves everything. */
@@ -69,7 +74,9 @@ export class IdpConfigService {
   async resolve(idp: IdpName): Promise<ResolvedProvider | null> {
     const settings = await this.loadIdpConfig();
     const entry = settings?.[idp];
-    if (!entry) return null;
+    // Disabled providers are indistinguishable from unconfigured ones at
+    // login time (FR-180 #6); the settings API enforces at-least-one-enabled.
+    if (!entry || entry.enabled === false) return null;
 
     const secret = await this.clientSecret(idp);
     if (!secret) return null;
@@ -106,25 +113,21 @@ export class IdpConfigService {
   }
 
   private async clientSecret(idp: IdpName): Promise<string | undefined> {
-    if (!this.config.isAws) return this.config.localIdpClientSecret(idp);
-
-    const secretId = `${this.config.secretsPrefix!}/oidc-${idp}`;
-    const cached = this.secretCache.get(secretId);
+    const name = `oidc-${idp}`;
+    const cached = this.secretCache.get(name);
     if (cached && Date.now() - cached.readAt < SECRET_CACHE_TTL_MS) return cached.value;
 
-    const { SecretsManagerClient, GetSecretValueCommand } =
-      await import('@aws-sdk/client-secrets-manager');
-    try {
-      const res = await new SecretsManagerClient({}).send(
-        new GetSecretValueCommand({ SecretId: secretId }),
-      );
-      if (!res.SecretString) return undefined;
-      this.secretCache.set(secretId, { value: res.SecretString, readAt: Date.now() });
-      return res.SecretString;
-    } catch {
-      // Empty shell (no version yet) or transient SM failure — treat as
-      // not-configured; the login route reports auth/idp-not-configured.
-      return undefined;
+    // SecretStore: Secrets Manager in AWS, in-process store locally (values
+    // written through System Settings, FR-180 #6). Empty shells, missing
+    // secrets, and transient failures all read as not-configured — the login
+    // route reports auth/idp-not-configured.
+    const stored = await this.secrets.read(name);
+    if (stored) {
+      this.secretCache.set(name, { value: stored, readAt: Date.now() });
+      return stored;
     }
+    // Local-dev fallback: OIDC secrets from .env (never used in AWS).
+    if (!this.config.isAws) return this.config.localIdpClientSecret(idp);
+    return undefined;
   }
 }

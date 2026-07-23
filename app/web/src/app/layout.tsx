@@ -43,6 +43,11 @@ export function AppLayout() {
           <NavLink to="/reports" className={navLinkClass}>
             Reports
           </NavLink>
+          {user?.role === 'APP_ADMIN' && (
+            <NavLink to="/settings" className={navLinkClass}>
+              Settings
+            </NavLink>
+          )}
         </nav>
         <div className="relative border-t border-border-token p-3">
           <button

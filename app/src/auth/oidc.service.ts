@@ -64,7 +64,7 @@ export class OidcService {
 
   /** Build the IdP authorization URL and park state/nonce/verifier in the
    *  pre-auth session slot. Caller must persist the session before 302. */
-  async startLogin(idp: IdpName, session: AppSession): Promise<URL> {
+  async startLogin(idp: IdpName, session: AppSession, validate = false): Promise<URL> {
     const provider = await this.idpConfig.resolve(idp);
     if (!provider) {
       throw new AppProblem(
@@ -78,7 +78,14 @@ export class OidcService {
     const verifier = this.lib.randomPKCECodeVerifier();
     const state = this.lib.randomState();
     const nonce = this.lib.randomNonce();
-    session.preAuth = { idp, state, nonce, verifier, createdAt: Date.now() };
+    session.preAuth = {
+      idp,
+      state,
+      nonce,
+      verifier,
+      createdAt: Date.now(),
+      ...(validate ? { validate: true } : {}),
+    };
 
     const params: Record<string, string> = {
       redirect_uri: this.redirectUri(idp),
@@ -100,7 +107,11 @@ export class OidcService {
    * consumed and persisted *before* the token exchange, so a replayed
    * `state` finds nothing and is rejected (P3-02 AC).
    */
-  async handleCallback(idp: IdpName, currentUrl: URL, session: AppSession): Promise<void> {
+  async handleCallback(
+    idp: IdpName,
+    currentUrl: URL,
+    session: AppSession,
+  ): Promise<'login' | 'validate'> {
     const pre = session.preAuth;
     delete session.preAuth;
     if (!pre || pre.idp !== idp || currentUrl.searchParams.get('state') !== pre.state) {
@@ -164,6 +175,13 @@ export class OidcService {
       );
     }
 
+    // "Validate sign-in" (FR-180 #6, D§7.1): the full round-trip succeeded —
+    // report and stop. No user is upserted and the session is untouched.
+    if (pre.validate) {
+      logger.info({ event: 'idp_validate_ok', idp }, 'identity provider validated');
+      return 'validate';
+    }
+
     const email = typeof claims.email === 'string' ? claims.email : undefined;
     if (!email) {
       throw new AppProblem(
@@ -194,5 +212,6 @@ export class OidcService {
     await saveSession(fresh);
 
     logger.info({ event: 'login', idp, userId: user.id }, 'user signed in');
+    return 'login';
   }
 }

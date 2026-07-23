@@ -10,6 +10,7 @@ import { LoginPage } from '@/features/auth/login-page';
 import { SessionProvider } from '@/features/auth/session-provider';
 import { ReportPage } from '@/features/reports/report-page';
 import { ReportsIndexPage } from '@/features/reports/reports-index-page';
+import { SettingsPage } from '@/features/settings/settings-page';
 
 /**
  * Route table per D§11.1. Only the dashboard shell exists at scaffold time;
@@ -50,6 +51,7 @@ const router = createBrowserRouter([
         element: <ReportPage />,
         errorElement: <RouteErrorBoundary />,
       },
+      { path: 'settings', element: <SettingsPage />, errorElement: <RouteErrorBoundary /> },
     ],
   },
 ]);

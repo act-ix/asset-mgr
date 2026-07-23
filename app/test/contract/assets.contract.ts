@@ -167,6 +167,16 @@ describe('assets API ↔ OpenAPI contract (P4-04, D§6)', () => {
         '/api/v1/schedules/{id}',
         '/api/v1/schedules/{id}/archive',
         '/api/v1/settings/category-schedules/{category}',
+        '/api/v1/settings/integrations',
+        '/api/v1/settings/ai/{provider}',
+        '/api/v1/settings/ai/{provider}/test',
+        '/api/v1/settings/database',
+        '/api/v1/settings/database/test',
+        '/api/v1/settings/workspace',
+        '/api/v1/settings/workspace/sync',
+        '/api/v1/settings/idps/{idp}',
+        '/api/v1/settings/logging',
+        '/api/v1/settings/logging/test',
       ]),
     );
     expect(Object.keys(doc.paths['/api/v1/assets'])).toEqual(['get', 'post']);
@@ -203,6 +213,61 @@ describe('assets API ↔ OpenAPI contract (P4-04, D§6)', () => {
         expect(Object.keys(methods)).not.toContain('delete');
       }
     }
+  });
+
+  it('no response schema ever returns a secret value — write-only fields read back as metadata (P8-04 AC, FR-180)', () => {
+    // Walk every documented RESPONSE schema. Any property whose name smells
+    // like a secret must be the SecretMetadata object ({configured,
+    // lastFour, updatedAt}) — never a string field carrying the value.
+    const SECRETISH = /secret|password|apikey|api_key|token|credential|serviceaccountkey/i;
+    const schemas = doc.components.schemas;
+    const resolve = (node: unknown): Record<string, unknown> => {
+      const obj = node as Record<string, unknown>;
+      const ref = obj?.['$ref'];
+      if (typeof ref === 'string') {
+        return schemas[ref.replace('#/components/schemas/', '')] as Record<string, unknown>;
+      }
+      return obj;
+    };
+    const offenders: string[] = [];
+    const walk = (node: unknown, trail: string, seen: Set<unknown>): void => {
+      const obj = resolve(node);
+      if (!obj || typeof obj !== 'object' || seen.has(obj)) return;
+      seen.add(obj);
+      const props = obj.properties as Record<string, unknown> | undefined;
+      if (props) {
+        for (const [name, sub] of Object.entries(props)) {
+          const resolved = resolve(sub);
+          if (SECRETISH.test(name)) {
+            const isMetadata =
+              resolved.type === 'object' &&
+              !!(resolved.properties as Record<string, unknown> | undefined)?.configured;
+            // Closed enums (e.g. credentialSource: TASK_ROLE|…) cannot carry
+            // secret material — only free-form fields are offenders.
+            const isClosedEnum = Array.isArray(resolved.enum);
+            if (!isMetadata && !isClosedEnum) offenders.push(`${trail}.${name}`);
+          }
+          walk(sub, `${trail}.${name}`, seen);
+        }
+      }
+      for (const key of ['items', 'additionalProperties'] as const) {
+        if (obj[key] && typeof obj[key] === 'object') walk(obj[key], `${trail}[]`, seen);
+      }
+      for (const key of ['oneOf', 'anyOf', 'allOf'] as const) {
+        const arr = obj[key];
+        if (Array.isArray(arr)) arr.forEach((v, i) => walk(v, `${trail}|${key}${i}`, seen));
+      }
+    };
+    for (const [path, methods] of Object.entries(doc.paths)) {
+      for (const [method, op] of Object.entries(methods)) {
+        for (const [status, response] of Object.entries(op.responses)) {
+          const content = (response as { content?: Record<string, { schema?: unknown }> }).content;
+          const schema = content?.['application/json']?.schema;
+          if (schema) walk(schema, `${method.toUpperCase()} ${path} ${status}`, new Set());
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
   });
 
   it('the documented query whitelist matches runtime acceptance/rejection (D§6.1)', async () => {

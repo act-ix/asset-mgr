@@ -1,6 +1,6 @@
-import { Injectable } from '@nestjs/common';
-import { ConfigService } from '../config/config.service';
+import { Inject, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { SECRET_STORE, type SecretStore } from '../settings/secret-store';
 
 /**
  * Directory API abstraction (P8-03, FR-170, D§9). The sync algorithm talks
@@ -52,8 +52,8 @@ export class WorkspaceNotConfiguredError extends Error {
 @Injectable()
 export class GoogleDirectoryClient implements DirectoryClient {
   constructor(
-    private readonly config: ConfigService,
     private readonly prisma: PrismaService,
+    @Inject(SECRET_STORE) private readonly secrets: SecretStore,
   ) {}
 
   async listUsers(pageToken?: string): Promise<DirectoryPage> {
@@ -102,21 +102,9 @@ export class GoogleDirectoryClient implements DirectoryClient {
   }
 
   private async serviceAccountKey(): Promise<{ client_email: string; private_key: string }> {
-    if (!this.config.isAws) {
-      throw new WorkspaceNotConfiguredError('service-account key requires Secrets Manager (AWS)');
-    }
-    const { SecretsManagerClient, GetSecretValueCommand } =
-      await import('@aws-sdk/client-secrets-manager');
-    const secretId = `${this.config.secretsPrefix!}/workspace-sa-key`;
-    let secret: string | undefined;
-    try {
-      const res = await new SecretsManagerClient({}).send(
-        new GetSecretValueCommand({ SecretId: secretId }),
-      );
-      secret = res.SecretString;
-    } catch {
-      secret = undefined;
-    }
+    // SecretStore: Secrets Manager in AWS, in-process store locally — the
+    // key uploaded through System Settings (P8-04) is usable in both.
+    const secret = await this.secrets.read('workspace-sa-key');
     if (!secret) {
       throw new WorkspaceNotConfiguredError('service-account key not uploaded');
     }

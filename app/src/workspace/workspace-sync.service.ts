@@ -40,9 +40,21 @@ export class WorkspaceSyncService {
     @Inject(DIRECTORY_CLIENT) private readonly directory: DirectoryClient,
   ) {}
 
-  @Cron('0 1 * * *')
-  async scheduled(): Promise<void> {
+  /** Hourly tick; the run happens only at the configured daily sync hour
+   *  (FR-180 #3 "sync schedule", default 01:00 UTC). */
+  @Cron('0 * * * *')
+  async scheduled(now = new Date()): Promise<void> {
+    if (now.getUTCHours() !== (await this.syncHourUtc())) return;
     await this.sync();
+  }
+
+  private async syncHourUtc(): Promise<number> {
+    const res = await this.prisma.query(
+      `SELECT value->>'syncHourUtc' AS hour FROM app_settings WHERE key = 'workspace_config'`,
+    );
+    const raw = (res.rows[0] as { hour: string | null } | undefined)?.hour;
+    const hour = raw === null || raw === undefined ? NaN : Number(raw);
+    return Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : 1;
   }
 
   /** Returns null when another instance holds the lock (skipped run). */

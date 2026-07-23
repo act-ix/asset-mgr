@@ -24,6 +24,10 @@ declare module 'express-session' {
       nonce: string;
       verifier: string;
       createdAt: number;
+      /** "Validate sign-in" round-trip (FR-180 #6, D§7.1): the callback
+       *  reports the outcome to the settings popup and never signs anyone
+       *  in — no user upsert, no session change. */
+      validate?: boolean;
     };
   }
 }

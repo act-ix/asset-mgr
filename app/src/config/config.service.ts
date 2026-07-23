@@ -118,6 +118,15 @@ export class ConfigService {
     return this.env.SECRETS_PREFIX !== undefined;
   }
 
+  /** Deployment environment name (log-group paths, export folder structure —
+   *  FR-182 #4): the SECRETS_PREFIX tail in AWS (`asset-mgr/dev` → `dev`),
+   *  NODE_ENV locally. */
+  get environmentName(): string {
+    const prefix = this.env.SECRETS_PREFIX;
+    if (prefix) return prefix.split('/').pop() ?? prefix;
+    return this.env.NODE_ENV;
+  }
+
   /** S3 bucket for attachment objects (FR-122, D§12). */
   get attachmentsBucket(): string {
     return this.env.ATTACHMENTS_BUCKET;

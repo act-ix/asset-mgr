@@ -1,6 +1,14 @@
 import type { ConfigService } from '../config/config.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import { IdpConfigService } from './idp-config.service';
+import type { SecretStore } from '../settings/secret-store';
+
+/** Store with nothing in it — specs drive secrets via the .env fallback. */
+const emptyStore: SecretStore = {
+  put: () => Promise.resolve(),
+  read: () => Promise.resolve(null),
+  metadata: () => Promise.resolve({ configured: false, lastFour: null, updatedAt: null }),
+};
 
 jest.mock('openid-client', () => ({
   discovery: jest.fn((url: URL, clientId: string) =>
@@ -38,6 +46,7 @@ describe('IdpConfigService (P3-02, D§7.1 / FR-180 #6)', () => {
     const service = new IdpConfigService(
       makeConfig(() => 'secret'),
       prisma,
+      emptyStore,
     );
     expect(await service.resolve('google')).toBeNull();
   });
@@ -47,6 +56,7 @@ describe('IdpConfigService (P3-02, D§7.1 / FR-180 #6)', () => {
     const service = new IdpConfigService(
       makeConfig(() => undefined),
       prisma,
+      emptyStore,
     );
     expect(await service.resolve('google')).toBeNull();
   });
@@ -56,6 +66,7 @@ describe('IdpConfigService (P3-02, D§7.1 / FR-180 #6)', () => {
     const service = new IdpConfigService(
       makeConfig(() => 'secret'),
       prisma,
+      emptyStore,
     );
     const resolved = await service.resolve('google');
 
@@ -73,6 +84,7 @@ describe('IdpConfigService (P3-02, D§7.1 / FR-180 #6)', () => {
     const service = new IdpConfigService(
       makeConfig(() => 'secret'),
       prisma,
+      emptyStore,
     );
     const resolved = await service.resolve('microsoft');
 
@@ -84,6 +96,7 @@ describe('IdpConfigService (P3-02, D§7.1 / FR-180 #6)', () => {
     const service = new IdpConfigService(
       makeConfig(() => 'secret'),
       prisma,
+      emptyStore,
     );
     await service.resolve('google');
     await service.resolve('google');
@@ -95,6 +108,7 @@ describe('IdpConfigService (P3-02, D§7.1 / FR-180 #6)', () => {
     const service = new IdpConfigService(
       makeConfig(() => 'secret'),
       prisma,
+      emptyStore,
     );
 
     expect((await service.resolve('google'))?.clientId).toBe('cid-old');
@@ -110,6 +124,7 @@ describe('IdpConfigService (P3-02, D§7.1 / FR-180 #6)', () => {
     const service = new IdpConfigService(
       makeConfig(() => secret),
       prisma,
+      emptyStore,
     );
 
     await service.resolve('google');
@@ -123,6 +138,7 @@ describe('IdpConfigService (P3-02, D§7.1 / FR-180 #6)', () => {
     const service = new IdpConfigService(
       makeConfig(() => 'secret'),
       prisma,
+      emptyStore,
     );
     await service.resolve('google');
     service.invalidate();
@@ -135,6 +151,7 @@ describe('IdpConfigService (P3-02, D§7.1 / FR-180 #6)', () => {
     const service = new IdpConfigService(
       makeConfig(() => 'secret'),
       prisma,
+      emptyStore,
     );
     expect(await service.resolve('google')).toBeNull();
   });

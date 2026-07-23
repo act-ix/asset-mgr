@@ -29,6 +29,8 @@ const CATALOG: Record<string, string> = {
   'decommission/read-only': 'Decommissioned assets are read-only.',
   'decommission/invalid-state':
     'This asset cannot be decommissioned this way — check its status and the workflow branch.',
+  'settings/last-idp-enabled':
+    'At least one identity provider must stay enabled — enable and validate the other provider first.',
   'internal/unexpected': 'Something went wrong on our side. Please try again.',
 };
 

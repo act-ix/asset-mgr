@@ -25,6 +25,7 @@ export const PROBLEM_TYPES = {
   NOTIFICATION_INVALID_TRANSITION: 'notification/invalid-transition',
   DECOMMISSION_READ_ONLY: 'decommission/read-only',
   DECOMMISSION_INVALID_STATE: 'decommission/invalid-state',
+  IDP_LAST_ENABLED: 'settings/last-idp-enabled',
   INTERNAL: 'internal/unexpected',
 } as const;
 

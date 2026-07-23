@@ -22,6 +22,8 @@ import { PrismaModule } from './prisma/prisma.module';
 import { ReportsModule } from './reports/reports.module';
 import { WorkspaceModule } from './workspace/workspace.module';
 import { SchedulesModule } from './schedules/schedules.module';
+import { SecretStoreModule } from './settings/secret-store.module';
+import { SettingsModule } from './settings/settings.module';
 
 @Module({
   imports: [
@@ -33,6 +35,7 @@ import { SchedulesModule } from './schedules/schedules.module';
     }),
     ConfigModule,
     PrismaModule,
+    SecretStoreModule,
     SessionModule,
     AuditModule,
     AuthModule,
@@ -48,6 +51,7 @@ import { SchedulesModule } from './schedules/schedules.module';
     ClientErrorsModule,
     ManufacturersModule,
     SchedulesModule,
+    SettingsModule,
   ],
   providers: [
     // Global error contract + request observability (P0-07, NFR-215/225/226).
