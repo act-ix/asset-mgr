@@ -31,6 +31,8 @@ const CATALOG: Record<string, string> = {
     'This asset cannot be decommissioned this way — check its status and the workflow branch.',
   'settings/last-idp-enabled':
     'At least one identity provider must stay enabled — enable and validate the other provider first.',
+  'users/last-app-admin':
+    'This is the last active App Admin — assign another App Admin before demoting or deactivating this account.',
   'internal/unexpected': 'Something went wrong on our side. Please try again.',
 };
 

@@ -25,6 +25,12 @@ import {
   type PutLoggingBody,
   type SecretMetadata,
 } from './settings-api';
+import {
+  ApplicationSettingsSection,
+  ManufacturersSection,
+  SchedulesSection,
+  UsersSection,
+} from './admin-sections';
 
 /**
  * System Settings — integrations (P8-04, FR-180 #1/#2/#3/#6, FR-182, D§13).
@@ -870,6 +876,10 @@ export function SettingsPage() {
 
   const sections = useMemo(
     () => [
+      { id: 'application', label: 'Application' },
+      { id: 'manufacturers', label: 'Manufacturers' },
+      { id: 'schedules', label: 'Depreciation Schedules' },
+      { id: 'users', label: 'User Management' },
       { id: 'ai', label: 'AI Integrations' },
       { id: 'database', label: 'Database' },
       { id: 'workspace', label: 'Google Workspace' },
@@ -911,6 +921,34 @@ export function SettingsPage() {
       </nav>
       <div className="min-w-0 flex-1 space-y-6">
         <h1 className="text-2xl font-semibold text-text">System Settings</h1>
+        <Section
+          id="application"
+          title="Application"
+          description="Global lifecycle duration, residual value, notification intervals, and currency (FR-180 #5, DEC-01/02). Changes apply to future computations; frozen book values never move (AC-12)."
+        >
+          <ApplicationSettingsSection />
+        </Section>
+        <Section
+          id="manufacturers"
+          title="Manufacturers"
+          description="The manufacturer dropdown source (FR-102). Deactivated entries disappear from new-asset forms but remain on existing assets."
+        >
+          <ManufacturersSection />
+        </Section>
+        <Section
+          id="schedules"
+          title="Depreciation Schedules"
+          description="Named valuation schedules and one-per-category assignments (FR-180 #7, FR-112). Assets without a schedule use the global defaults above."
+        >
+          <SchedulesSection />
+        </Section>
+        <Section
+          id="users"
+          title="User Management"
+          description="Role assignment and account deactivation (FR-180 #4, FR-165). Deactivated users are rejected at the OIDC callback on their next sign-in."
+        >
+          <UsersSection selfId={user?.id ?? null} />
+        </Section>
         <Section
           id="ai"
           title="AI Integrations"

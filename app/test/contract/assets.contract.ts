@@ -177,6 +177,9 @@ describe('assets API ↔ OpenAPI contract (P4-04, D§6)', () => {
         '/api/v1/settings/idps/{idp}',
         '/api/v1/settings/logging',
         '/api/v1/settings/logging/test',
+        '/api/v1/settings/application',
+        '/api/v1/users',
+        '/api/v1/users/{id}',
       ]),
     );
     expect(Object.keys(doc.paths['/api/v1/assets'])).toEqual(['get', 'post']);

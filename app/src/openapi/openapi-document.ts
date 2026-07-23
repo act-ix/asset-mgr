@@ -19,6 +19,15 @@ import {
 } from '../decommissions/decommission-dtos';
 import { employeesQuerySchema, employeesResponseSchema } from '../workspace/employees.controller';
 import {
+  applicationSettingsSchema,
+  putApplicationSettingsSchema,
+} from '../settings/application-settings.controller';
+import {
+  adminUserSchema,
+  userPatchSchema,
+  usersResponseSchema,
+} from '../users/users-admin.controller';
+import {
   databaseSectionSchema,
   idpsSectionSchema,
   integrationsResponseSchema,
@@ -507,6 +516,72 @@ export function buildOpenApiDocument(): Record<string, unknown> {
             '200': { description: 'Probe outcome', ...json('ProbeResult') },
             '401': problemResponse('Not signed in'),
             '403': problemResponse('App Admin only'),
+          },
+          'x-roles': ['APP_ADMIN'],
+        },
+      },
+      '/api/v1/settings/application': {
+        get: {
+          operationId: 'getApplicationSettings',
+          summary:
+            'Global lifecycle months, residual value, notification intervals, currency, session timeout (FR-180 #5)',
+          responses: {
+            '200': { description: 'Application settings', ...json('ApplicationSettings') },
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('App Admin only'),
+          },
+          'x-roles': ['APP_ADMIN'],
+        },
+        put: {
+          operationId: 'putApplicationSettings',
+          summary:
+            'Update global settings; changes take effect in computations immediately, frozen book values never move (AC-12)',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/PutApplicationSettings' },
+              },
+            },
+          },
+          responses: {
+            '200': { description: 'Saved settings', ...json('ApplicationSettings') },
+            '400': problemResponse('Validation failed'),
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('App Admin only'),
+          },
+          'x-roles': ['APP_ADMIN'],
+        },
+      },
+      '/api/v1/users': {
+        get: {
+          operationId: 'listUsers',
+          summary: 'Application users with role and status (FR-180 #4)',
+          responses: {
+            '200': { description: 'Users', ...json('UsersResponse') },
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('App Admin only'),
+          },
+          'x-roles': ['APP_ADMIN'],
+        },
+      },
+      '/api/v1/users/{id}': {
+        patch: {
+          operationId: 'patchUser',
+          summary:
+            'Role assignment and deactivation; removing the last active App Admin is rejected (FR-180 #4)',
+          parameters: [uuidParam],
+          requestBody: {
+            required: true,
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/UserPatch' } } },
+          },
+          responses: {
+            '200': { description: 'Updated user', ...json('AdminUser') },
+            '400': problemResponse('Validation failed'),
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('App Admin only'),
+            '404': problemResponse('Unknown user'),
+            '409': problemResponse('Would remove the last active App Admin'),
           },
           'x-roles': ['APP_ADMIN'],
         },
@@ -1013,6 +1088,11 @@ export function buildOpenApiDocument(): Record<string, unknown> {
         IdpsSection: toOutputSchema(idpsSectionSchema),
         PutLogging: toSchema(putLoggingSchema),
         LoggingSection: toOutputSchema(loggingSectionSchema),
+        ApplicationSettings: toOutputSchema(applicationSettingsSchema),
+        PutApplicationSettings: toSchema(putApplicationSettingsSchema),
+        UsersResponse: toOutputSchema(usersResponseSchema),
+        AdminUser: toOutputSchema(adminUserSchema),
+        UserPatch: toSchema(userPatchSchema),
         DecommissionRequest: toSchema(decommissionRequestSchema),
         DecommissionPatch: toSchema(decommissionPatchSchema),
         DecommissionDetail: toOutputSchema(decommissionDetailSchema),

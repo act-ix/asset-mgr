@@ -63,18 +63,76 @@ const INTEGRATIONS = {
   },
 };
 
+const APPLICATION_SETTINGS = {
+  lifecycleMonths: 36,
+  residualValue: '0.00',
+  notificationIntervals: [6, 3, 2, 1, 0],
+  currency: 'USD',
+  sessionTimeoutMinutes: 60,
+};
+
+const USERS = {
+  items: [
+    {
+      id: 'user-1',
+      email: 'admin@example.com',
+      displayName: 'App Admin',
+      idp: 'google',
+      role: 'APP_ADMIN',
+      active: true,
+      lastLoginAt: '2026-07-22T09:00:00.000Z',
+    },
+    {
+      id: 'user-2',
+      email: 'viewer@example.com',
+      displayName: 'Vera Viewer',
+      idp: 'microsoft',
+      role: 'VIEW_ONLY',
+      active: true,
+      lastLoginAt: null,
+    },
+  ],
+};
+
+const SCHEDULES = {
+  items: [
+    {
+      id: 'b7d3f7a0-0000-4000-8000-000000000001',
+      name: 'Industry Standard — Laptops',
+      description: null,
+      method: 'STRAIGHT_LINE',
+      usefulLifeMonths: 48,
+      residualType: 'PERCENT',
+      residualValue: '10.00',
+      archived: false,
+      usage: { categories: ['LAPTOP'], assetCount: 3 },
+      createdAt: '2026-07-01T00:00:00.000Z',
+      updatedAt: '2026-07-01T00:00:00.000Z',
+    },
+  ],
+};
+
 interface Captured {
   aiPuts: unknown[];
   idpPuts: { idp: string; body: unknown }[];
   loggingTests: unknown[];
   syncCalls: number;
+  applicationPuts: unknown[];
+  userPatches: { id: string; body: unknown }[];
 }
 
 async function mockApi(
   page: Page,
-  opts: { me?: typeof ADMIN_ME; rejectIdpDisable?: boolean } = {},
+  opts: { me?: typeof ADMIN_ME; rejectIdpDisable?: boolean; rejectLastAdmin?: boolean } = {},
 ): Promise<Captured> {
-  const captured: Captured = { aiPuts: [], idpPuts: [], loggingTests: [], syncCalls: 0 };
+  const captured: Captured = {
+    aiPuts: [],
+    idpPuts: [],
+    loggingTests: [],
+    syncCalls: 0,
+    applicationPuts: [],
+    userPatches: [],
+  };
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: opts.me ?? ADMIN_ME }));
   await page.route('**/healthz', (route) => route.fulfill({ json: { status: 'ok' } }));
   await page.route('**/api/v1/notifications**', (route) =>
@@ -118,6 +176,65 @@ async function mockApi(
       json: { started: true, result: { upserted: 12, deactivated: 1, flaggedAssets: 2 } },
     });
   });
+  // P8-05 sections (FR-180 #4/#5/#7, FR-102).
+  await page.route('**/api/v1/settings/application', (route) => {
+    if (route.request().method() === 'PUT') {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      captured.applicationPuts.push(body);
+      void route.fulfill({ json: { ...APPLICATION_SETTINGS, ...body } });
+      return;
+    }
+    void route.fulfill({ json: APPLICATION_SETTINGS });
+  });
+  await page.route('**/api/v1/settings/manufacturers', (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: 'm-1',
+            name: 'Lenovo',
+            categories: ['LAPTOP', 'DESKTOP'],
+            active: true,
+            sortOrder: 0,
+          },
+          {
+            id: 'm-2',
+            name: 'BlackBerry',
+            categories: ['SMARTPHONE'],
+            active: false,
+            sortOrder: 1,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/v1/schedules', (route) => route.fulfill({ json: SCHEDULES }));
+  await page.route('**/api/v1/settings/category-schedules/*', (route) => {
+    const category = route.request().url().split('/').pop();
+    void route.fulfill({
+      json: {
+        assignment:
+          category === 'LAPTOP'
+            ? { scheduleId: SCHEDULES.items[0].id, scheduleName: SCHEDULES.items[0].name }
+            : null,
+      },
+    });
+  });
+  await page.route('**/api/v1/users', (route) => route.fulfill({ json: USERS }));
+  await page.route('**/api/v1/users/*', (route) => {
+    const id = route.request().url().split('/').pop() ?? '';
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    captured.userPatches.push({ id, body });
+    if (opts.rejectLastAdmin) {
+      void route.fulfill({
+        status: 409,
+        json: { type: 'users/last-app-admin', title: 'Last active App Admin', status: 409 },
+      });
+      return;
+    }
+    const user = USERS.items.find((u) => u.id === id) ?? USERS.items[0];
+    void route.fulfill({ json: { ...user, ...body } });
+  });
   return captured;
 }
 
@@ -127,13 +244,19 @@ test('renders all integration sections with masked secret state (FR-180)', async
 
   await expect(page.getByRole('heading', { name: 'System Settings' })).toBeVisible();
   for (const section of [
+    'Application',
+    'Manufacturers',
+    'Depreciation Schedules',
+    'User Management',
     'AI Integrations',
     'Database',
     'Google Workspace Integration',
     'Identity Providers',
     'Logging',
   ]) {
-    await expect(page.getByRole('heading', { name: section, exact: false })).toBeVisible();
+    await expect(
+      page.locator('section').getByRole('heading', { name: section, exact: true }),
+    ).toBeVisible();
   }
 
   // Configured OpenAI key shows masked lastFour, never a value.
@@ -224,6 +347,72 @@ test('"Sync now" reports the sync result (FR-180 #3)', async ({ page }) => {
     ),
   ).toBeVisible();
   expect(captured.syncCalls).toBe(1);
+});
+
+test('application settings save dispatches the full payload (P8-05, FR-180 #5, AC-12)', async ({
+  page,
+}) => {
+  const captured = await mockApi(page);
+  await page.goto('/settings');
+
+  const application = page.locator('#application');
+  await application.getByLabel('Lifecycle duration (months)').fill('24');
+  await application.getByLabel('Residual value (USD)').fill('50.00');
+  // Drop the "2 months before" interval.
+  await application.getByRole('checkbox', { name: '2 months before' }).uncheck();
+  await application.getByRole('button', { name: 'Save application settings' }).click();
+
+  await expect(
+    application.getByText('frozen book values on completed decommissions are unchanged', {
+      exact: false,
+    }),
+  ).toBeVisible();
+  expect(captured.applicationPuts).toEqual([
+    {
+      lifecycleMonths: 24,
+      residualValue: '50.00',
+      notificationIntervals: [6, 3, 1, 0],
+      currency: 'USD',
+    },
+  ]);
+});
+
+test('schedules and category assignments render usage and current state (FR-180 #7)', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.goto('/settings');
+
+  const schedules = page.locator('#schedules');
+  await expect(schedules.getByText('Industry Standard — Laptops').first()).toBeVisible();
+  await expect(schedules.getByText('Categories: LAPTOP · 3 assets')).toBeVisible();
+  // Laptop is assigned; the other categories fall back to global.
+  await expect(schedules.getByLabel('Laptop schedule')).toHaveValue(SCHEDULES.items[0].id);
+  await expect(schedules.getByLabel('Desktop schedule')).toHaveValue('');
+});
+
+test('demoting the last active App Admin shows the catalog message (P8-05 AC)', async ({
+  page,
+}) => {
+  await mockApi(page, { rejectLastAdmin: true });
+  await page.goto('/settings');
+
+  await page.getByLabel('Role for admin@example.com').selectOption('HR_ADMIN');
+  await expect(page.getByText('This is the last active App Admin', { exact: false })).toBeVisible();
+});
+
+test('deactivating a user dispatches the patch and shows inactive state (FR-180 #4)', async ({
+  page,
+}) => {
+  const captured = await mockApi(page);
+  await page.goto('/settings');
+
+  const users = page.locator('#users');
+  const viewerRow = users.locator('tr', { hasText: 'viewer@example.com' });
+  await viewerRow.getByRole('button', { name: 'Deactivate' }).click();
+  await expect
+    .poll(() => captured.userPatches)
+    .toEqual([{ id: 'user-2', body: { active: false } }]);
 });
 
 test('non-admin users see the access notice and no Settings nav link (FR-165)', async ({

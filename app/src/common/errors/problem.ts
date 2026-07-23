@@ -26,6 +26,7 @@ export const PROBLEM_TYPES = {
   DECOMMISSION_READ_ONLY: 'decommission/read-only',
   DECOMMISSION_INVALID_STATE: 'decommission/invalid-state',
   IDP_LAST_ENABLED: 'settings/last-idp-enabled',
+  LAST_APP_ADMIN: 'users/last-app-admin',
   INTERNAL: 'internal/unexpected',
 } as const;
 
