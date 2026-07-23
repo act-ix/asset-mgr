@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { AssetStatusBadge, StatusBadge, dateSeverity } from '@/components/status-badge';
@@ -6,7 +6,7 @@ import { ApiError } from '@/lib/api';
 import { messageForProblem } from '@/lib/error-catalog';
 import { useSessionUser } from '@/features/auth/session-provider';
 import { DecommissionRecordCard } from '@/features/decommission/decommission-record-card';
-import { fetchAssetDetail, fetchSchedules, updateAsset } from './assets-api';
+import { fetchAssetDetail, fetchSchedules, searchEmployees, updateAsset } from './assets-api';
 import { AttachmentsPanel } from './attachments-panel';
 import { SPEC_FIELDS } from './spec-fields';
 import type { AssetDetail } from './types';
@@ -314,8 +314,8 @@ function ScheduleOverrideControl({ asset }: { asset: AssetDetail }) {
 /**
  * Assignment + status transitions (FR-105). The server owns the state
  * machine: auto transitions (assign ⇢ ASSIGNED, unassign ⇢ IN_STOCK) and
- * rejections surface here via the problem catalog. The assign typeahead is
- * stubbed until the employees API arrives with workspace sync (P8-03).
+ * rejections surface here via the problem catalog. The assignee typeahead
+ * lists only active imported employees (FR-172, P8-03).
  */
 function AssignmentStatusCard({ asset, canEdit }: { asset: AssetDetail; canEdit: boolean }) {
   const [status, setStatus] = useState('');
@@ -365,12 +365,9 @@ function AssignmentStatusCard({ asset, canEdit }: { asset: AssetDetail; canEdit:
                 Unassign
               </button>
             ) : (
-              <input
-                type="text"
-                aria-label="Assign to employee"
-                disabled
-                placeholder="Employee search arrives with workspace sync (Phase 8)"
-                className={`${selectClass} w-full max-w-sm opacity-60`}
+              <EmployeeTypeahead
+                disabled={mutation.isPending}
+                onSelect={(employeeId) => mutation.mutate({ assignedTo: employeeId })}
               />
             )}
           </div>
@@ -407,6 +404,86 @@ function AssignmentStatusCard({ asset, canEdit }: { asset: AssetDetail; canEdit:
         </div>
       )}
     </Card>
+  );
+}
+
+/**
+ * Employees typeahead (FR-172, P8-03): debounced search over active
+ * imported employees by name or email; selecting one assigns immediately
+ * (the FR-105 auto transition to ASSIGNED happens server-side).
+ */
+function EmployeeTypeahead({
+  disabled,
+  onSelect,
+}: {
+  disabled: boolean;
+  onSelect: (employeeId: string) => void;
+}) {
+  const [term, setTerm] = useState('');
+  const [debounced, setDebounced] = useState('');
+  const [open, setOpen] = useState(false);
+  const debounceTimer = useRef<number | undefined>(undefined);
+
+  const employees = useQuery({
+    queryKey: ['employees', debounced],
+    queryFn: () => searchEmployees(debounced),
+    enabled: open,
+  });
+
+  const onChange = (value: string): void => {
+    setTerm(value);
+    setOpen(true);
+    window.clearTimeout(debounceTimer.current);
+    debounceTimer.current = window.setTimeout(() => setDebounced(value), 200);
+  };
+
+  return (
+    <div className="relative w-full max-w-sm">
+      <input
+        type="text"
+        role="combobox"
+        aria-label="Assign to employee"
+        aria-expanded={open}
+        placeholder="Search employees by name or email…"
+        disabled={disabled}
+        value={term}
+        onChange={(e) => onChange(e.target.value)}
+        onFocus={() => setOpen(true)}
+        onBlur={() => window.setTimeout(() => setOpen(false), 150)}
+        className={`${selectClass} w-full`}
+      />
+      {open && (
+        <ul
+          role="listbox"
+          aria-label="Employee results"
+          className="absolute z-10 mt-1 max-h-56 w-full overflow-auto rounded-md border border-border-token bg-surface shadow-lg"
+        >
+          {employees.isLoading ? (
+            <li className="px-3 py-2 text-sm text-text-muted">Searching…</li>
+          ) : (employees.data ?? []).length === 0 ? (
+            <li className="px-3 py-2 text-sm text-text-muted">No active employees match.</li>
+          ) : (
+            (employees.data ?? []).map((e) => (
+              <li key={e.id} role="option" aria-selected={false}>
+                <button
+                  type="button"
+                  onMouseDown={(ev) => ev.preventDefault()}
+                  onClick={() => {
+                    setOpen(false);
+                    setTerm('');
+                    onSelect(e.id);
+                  }}
+                  className="w-full px-3 py-2 text-left text-sm hover:bg-surface-raised"
+                >
+                  <span className="text-text">{e.fullName}</span>{' '}
+                  <span className="text-text-muted">· {e.primaryEmail}</span>
+                </button>
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+    </div>
   );
 }
 

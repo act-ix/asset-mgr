@@ -17,6 +17,7 @@ import {
   decommissionPatchSchema,
   decommissionRequestSchema,
 } from '../decommissions/decommission-dtos';
+import { employeesQuerySchema, employeesResponseSchema } from '../workspace/employees.controller';
 import {
   ageReportQuerySchema,
   ageReportSchema,
@@ -268,6 +269,21 @@ export function buildOpenApiDocument(): Record<string, unknown> {
             '404': problemResponse('Unknown decommission record'),
           },
           'x-roles': ['APP_ADMIN'],
+        },
+      },
+      '/api/v1/employees': {
+        get: {
+          operationId: 'listEmployees',
+          summary:
+            'Active imported employees for the assignment typeahead, searchable by name/email (FR-172)',
+          parameters: queryParams(employeesQuerySchema),
+          responses: {
+            '200': { description: 'Active employees', ...json('EmployeesResponse') },
+            '400': problemResponse('Unknown or invalid parameter'),
+            '401': problemResponse('Not signed in'),
+            '403': problemResponse('Role not permitted (View Only)'),
+          },
+          'x-roles': ['HR_ADMIN', 'APP_ADMIN'],
         },
       },
       '/api/v1/assets/bulk/schedule': {
@@ -755,6 +771,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           },
           required: ['items'],
         },
+        EmployeesResponse: toOutputSchema(employeesResponseSchema),
         DecommissionRequest: toSchema(decommissionRequestSchema),
         DecommissionPatch: toSchema(decommissionPatchSchema),
         DecommissionDetail: toOutputSchema(decommissionDetailSchema),

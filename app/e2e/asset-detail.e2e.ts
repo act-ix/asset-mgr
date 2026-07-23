@@ -197,8 +197,44 @@ test('unassign clears the assignee and auto-returns to In Stock (FR-105)', async
   await expect(page.getByText('In Stock').first()).toBeVisible();
   expect(api.patches[0]).toEqual({ assignedTo: null });
 
-  // Assign typeahead is a stub until the employees API (P8-03).
-  await expect(page.getByLabel('Assign to employee')).toBeDisabled();
+  // The employees typeahead (P8-03) replaces the unassign button.
+  await expect(page.getByLabel('Assign to employee')).toBeVisible();
+});
+
+test('employees typeahead searches active employees and assigns (FR-172, P8-03)', async ({
+  page,
+}) => {
+  const api = await mockApi(page);
+  const queries: string[] = [];
+  await page.route('**/api/v1/employees**', (route) => {
+    queries.push(new URL(route.request().url()).searchParams.get('query') ?? '');
+    void route.fulfill({
+      json: {
+        items: [
+          {
+            id: '00000000-0000-7000-8000-0000000000e2',
+            fullName: 'Erin Engineer',
+            primaryEmail: 'erin@example.com',
+            orgUnitPath: '/Engineering',
+          },
+        ],
+      },
+    });
+  });
+  await page.goto(`/assets/${ASSET_ID}`);
+
+  // Unassign, then search-and-pick a replacement from the typeahead.
+  await page.getByRole('button', { name: 'Unassign' }).click();
+  const input = page.getByLabel('Assign to employee');
+  await input.fill('erin');
+  // Debounced (200 ms) search fires with the typed term (FR-172).
+  await expect.poll(() => queries).toContain('erin');
+  await expect(page.getByRole('option').getByText('Erin Engineer')).toBeVisible();
+  await page.getByRole('option').getByText('Erin Engineer').click();
+
+  await expect.poll(() => api.patches.length).toBe(2);
+  expect(api.patches[1]).toEqual({ assignedTo: '00000000-0000-7000-8000-0000000000e2' });
+  expect(queries).toContain('erin');
 });
 
 test('View Only sees the record but no mutation controls (FR-165)', async ({ page }) => {

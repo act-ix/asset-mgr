@@ -33,6 +33,22 @@ export function updateAsset(id: string, patch: unknown): Promise<AssetDetail> {
   return apiPatch<AssetDetail>(`/api/v1/assets/${id}`, patch);
 }
 
+/** Active imported employees for the assignment typeahead (FR-172). */
+export interface EmployeeOption {
+  id: string;
+  fullName: string;
+  primaryEmail: string;
+  orgUnitPath: string | null;
+}
+
+export async function searchEmployees(query: string): Promise<EmployeeOption[]> {
+  const params = new URLSearchParams();
+  if (query.trim()) params.set('query', query.trim());
+  const qs = params.toString();
+  const res = await apiGet<{ items: EmployeeOption[] }>(`/api/v1/employees${qs ? `?${qs}` : ''}`);
+  return res.items;
+}
+
 /** Bulk apply (scheduleId) or clear (null) — FR-112 #2. */
 export function bulkSchedule(
   assetIds: string[],

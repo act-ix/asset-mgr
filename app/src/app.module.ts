@@ -20,6 +20,7 @@ import { HealthModule } from './health/health.module';
 import { ManufacturersModule } from './manufacturers/manufacturers.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ReportsModule } from './reports/reports.module';
+import { WorkspaceModule } from './workspace/workspace.module';
 import { SchedulesModule } from './schedules/schedules.module';
 
 @Module({
@@ -43,6 +44,7 @@ import { SchedulesModule } from './schedules/schedules.module';
     DashboardModule,
     DecommissionsModule,
     ReportsModule,
+    WorkspaceModule,
     ClientErrorsModule,
     ManufacturersModule,
     SchedulesModule,
