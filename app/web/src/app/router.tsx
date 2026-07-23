@@ -12,6 +12,7 @@ import { ProfilePage } from '@/features/profile/profile-page';
 import { ReportPage } from '@/features/reports/report-page';
 import { ReportsIndexPage } from '@/features/reports/reports-index-page';
 import { SettingsPage } from '@/features/settings/settings-page';
+import { SetupWizardPage } from '@/features/setup/setup-wizard-page';
 
 /**
  * Route table per D§11.1. Only the dashboard shell exists at scaffold time;
@@ -23,6 +24,8 @@ import { SettingsPage } from '@/features/settings/settings-page';
  */
 const router = createBrowserRouter([
   { path: '/login', element: <LoginPage />, errorElement: <RouteErrorBoundary /> },
+  // First-run setup wizard (P8-09, FR-183): pre-auth, token-gated.
+  { path: '/setup', element: <SetupWizardPage />, errorElement: <RouteErrorBoundary /> },
   {
     path: '/',
     element: (

@@ -1568,6 +1568,548 @@
         ]
       }
     },
+    "/api/v1/setup/status": {
+      "get": {
+        "operationId": "getSetupStatus",
+        "summary": "Whether first-run setup mode is active (FR-183 #1) — public",
+        "responses": {
+          "200": {
+            "description": "Setup-mode flag",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupStatus"
+                }
+              }
+            }
+          }
+        },
+        "x-roles": [
+          "PUBLIC"
+        ]
+      }
+    },
+    "/api/v1/setup/session": {
+      "post": {
+        "operationId": "enterSetupSession",
+        "summary": "Present the one-time setup token (FR-183 #2); rate-limited 5/min; not a login credential",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupTokenEntry"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Setup session established"
+          },
+          "401": {
+            "description": "Token invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup already complete",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-roles": [
+          "PUBLIC"
+        ]
+      }
+    },
+    "/api/v1/setup/state": {
+      "get": {
+        "operationId": "getSetupState",
+        "summary": "Wizard state: prerequisites detection, steps, mode (FR-183 #3)",
+        "responses": {
+          "200": {
+            "description": "Setup description",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupDescription"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Setup session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup already complete",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-roles": [
+          "PUBLIC"
+        ]
+      }
+    },
+    "/api/v1/setup/mode": {
+      "put": {
+        "operationId": "setSetupMode",
+        "summary": "Record the guided/automatic mode choice (FR-183 #3)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupModeChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Setup description",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupDescription"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Setup session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-roles": [
+          "PUBLIC"
+        ]
+      }
+    },
+    "/api/v1/setup/steps/environment-check/run": {
+      "post": {
+        "operationId": "runSetupEnvironmentCheck",
+        "summary": "Verify Secrets Manager access, DB/S3 reachability, log groups (FR-183 #3)",
+        "responses": {
+          "200": {
+            "description": "Setup description",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupDescription"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Setup session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-roles": [
+          "PUBLIC"
+        ]
+      }
+    },
+    "/api/v1/setup/steps/database": {
+      "post": {
+        "operationId": "runSetupDatabaseStep",
+        "summary": "Validate DB config; verify schema, consent-initialize via migrations (FR-184 #3)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupDatabaseStep"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Setup description",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupDescription"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Setup session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-roles": [
+          "PUBLIC"
+        ]
+      }
+    },
+    "/api/v1/setup/steps/object-storage": {
+      "post": {
+        "operationId": "runSetupObjectStorageStep",
+        "summary": "Identify an existing bucket or verify-or-create one with INF-307 controls",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupObjectStorageStep"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Setup description",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupDescription"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Setup session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-roles": [
+          "PUBLIC"
+        ]
+      }
+    },
+    "/api/v1/setup/steps/logging": {
+      "post": {
+        "operationId": "runSetupLoggingStep",
+        "summary": "Configure and provision the logging destination (FR-182, FR-183 #3)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutLogging"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Setup description",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupDescription"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Setup session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-roles": [
+          "PUBLIC"
+        ]
+      }
+    },
+    "/api/v1/setup/steps/sso/{idp}": {
+      "post": {
+        "operationId": "runSetupSsoStep",
+        "summary": "Save the OIDC client for a provider; validate via /auth/login/{idp}?validate=1, then bind (FR-183 #2/#3)",
+        "parameters": [
+          {
+            "name": "idp",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "google",
+                "microsoft"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Setup description",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupDescription"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Setup session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-roles": [
+          "PUBLIC"
+        ]
+      }
+    },
+    "/api/v1/setup/steps/{step}/skip": {
+      "post": {
+        "operationId": "skipSetupStep",
+        "summary": "Skip a deferrable step — workspace, email, ai (FR-183 #4)",
+        "parameters": [
+          {
+            "name": "step",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "workspace",
+                "email",
+                "ai"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Setup description",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupDescription"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Setup session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Step is not deferrable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-roles": [
+          "PUBLIC"
+        ]
+      }
+    },
+    "/api/v1/setup/bind": {
+      "post": {
+        "operationId": "bindSetupAdmin",
+        "summary": "Bind the signed-in account as the future first App Admin (FR-183 #2, FR-161 exception)",
+        "responses": {
+          "200": {
+            "description": "Setup description",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupDescription"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Setup session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No signed-in account to bind",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-roles": [
+          "PUBLIC"
+        ]
+      }
+    },
+    "/api/v1/setup/complete": {
+      "post": {
+        "operationId": "completeSetup",
+        "summary": "Self-verify, grant App Admin exactly once, invalidate the token, exit setup mode (FR-183 #6)",
+        "responses": {
+          "200": {
+            "description": "Setup description",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupDescription"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Setup session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Required steps incomplete or already complete",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-roles": [
+          "PUBLIC"
+        ]
+      }
+    },
     "/api/v1/assets/bulk/schedule": {
       "post": {
         "operationId": "bulkScheduleAssets",
@@ -7353,6 +7895,307 @@
           "residualValue",
           "notificationIntervals",
           "currency"
+        ],
+        "additionalProperties": false
+      },
+      "SetupStatus": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "setupMode": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "setupMode"
+        ],
+        "additionalProperties": false
+      },
+      "SetupTokenEntry": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "additionalProperties": false
+      },
+      "SetupModeChoice": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "GUIDED",
+              "AUTOMATIC"
+            ]
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "additionalProperties": false
+      },
+      "SetupDatabaseStep": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "database": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "sslMode": {
+            "default": "require",
+            "type": "string",
+            "enum": [
+              "disable",
+              "require",
+              "verify-full"
+            ]
+          },
+          "poolSize": {
+            "default": 10,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "initializeSchema": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "host",
+          "port",
+          "database",
+          "username"
+        ],
+        "additionalProperties": false
+      },
+      "SetupObjectStorageStep": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "EXISTING",
+              "CREATE"
+            ]
+          },
+          "bucket": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 63,
+            "pattern": "^[a-z0-9.-]+$"
+          },
+          "region": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 30,
+            "pattern": "^[a-z0-9-]+$"
+          }
+        },
+        "required": [
+          "mode",
+          "bucket",
+          "region"
+        ],
+        "additionalProperties": false
+      },
+      "SetupDescription": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "setupMode": {
+            "type": "boolean"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "GUIDED",
+                  "AUTOMATIC"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requiredSteps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "deferrableSteps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "steps": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "in_progress",
+                    "passed",
+                    "skipped",
+                    "failed"
+                  ]
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "output": {
+                  "type": "string"
+                },
+                "actor": {
+                  "type": "string",
+                  "enum": [
+                    "administrator",
+                    "installer"
+                  ]
+                },
+                "updatedAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "status",
+                "actor",
+                "updatedAt"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "boundUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "prerequisites": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "ok",
+                    "failed",
+                    "skipped"
+                  ]
+                },
+                "detail": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "status",
+                "detail"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "migrations": {
+            "type": "object",
+            "properties": {
+              "applied": {
+                "type": "number"
+              },
+              "available": {
+                "type": "number"
+              },
+              "pending": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "current": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "applied",
+              "available",
+              "pending",
+              "current"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "setupMode",
+          "mode",
+          "requiredSteps",
+          "deferrableSteps",
+          "steps",
+          "boundUserId",
+          "completedAt",
+          "prerequisites",
+          "migrations"
         ],
         "additionalProperties": false
       },

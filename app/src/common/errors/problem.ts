@@ -27,6 +27,12 @@ export const PROBLEM_TYPES = {
   DECOMMISSION_INVALID_STATE: 'decommission/invalid-state',
   IDP_LAST_ENABLED: 'settings/last-idp-enabled',
   LAST_APP_ADMIN: 'users/last-app-admin',
+  SETUP_TOKEN_INVALID: 'setup/token-invalid',
+  SETUP_UNAUTHORIZED: 'setup/unauthorized',
+  SETUP_INCOMPLETE: 'setup/incomplete',
+  SETUP_STEP_INVALID: 'setup/step-invalid',
+  SETUP_ALREADY_COMPLETE: 'setup/already-complete',
+  RATE_LIMITED: 'request/rate-limited',
   INTERNAL: 'internal/unexpected',
 } as const;
 

@@ -203,8 +203,13 @@ export class OidcService {
       );
     }
 
-    // Fresh session ID on privilege change (NFR-201).
+    // Fresh session ID on privilege change (NFR-201). The token-authorized
+    // setup slot survives the rotation: the in-wizard sign-in must bind the
+    // account to the same setup session (FR-183 #2, D§13a) — the new session
+    // ID still defeats fixation.
+    const setupSlot = session.setup;
     const fresh = await regenerateSession(session);
+    if (setupSlot?.authorized) fresh.setup = setupSlot;
     fresh.userId = user.id;
     fresh.role = user.role;
     fresh.loginAt = Date.now();

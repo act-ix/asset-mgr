@@ -29,5 +29,14 @@ declare module 'express-session' {
        *  in — no user upsert, no session change. */
       validate?: boolean;
     };
+    /** First-run setup session (P8-09, FR-183 #2, D§13a): entered by
+     *  presenting the one-time setup token; holds wizard state until the
+     *  database step completes, then state persists in app_settings. */
+    setup?: {
+      authorized: boolean;
+      authorizedAt: number;
+      /** Pre-database-step wizard state (D§13a session-then-DB rule). */
+      state?: import('../setup/setup.types').SetupState;
+    };
   }
 }

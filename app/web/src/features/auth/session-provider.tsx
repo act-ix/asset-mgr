@@ -75,7 +75,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setUser(me);
         syncTheme(me.preferences);
       })
-      .catch(() => {
+      .catch((err: unknown) => {
+        // First-run setup mode (FR-183 #1): the API refuses non-exempt
+        // routes with setup/incomplete — send the browser to the wizard.
+        if (err instanceof ApiError && err.problem.type.includes('setup/incomplete')) {
+          window.location.assign('/setup');
+        }
         // ApiError 401 already redirected; anything else falls through to
         // the route error boundary on first real API use.
       });

@@ -28,6 +28,14 @@ import {
   usersResponseSchema,
 } from '../users/users-admin.controller';
 import {
+  setupDatabaseStepSchema,
+  setupDescriptionSchema,
+  setupModeChoiceSchema,
+  setupObjectStorageSchema,
+  setupStatusSchema,
+  setupTokenEntrySchema,
+} from '../setup/setup-dtos';
+import {
   databaseSectionSchema,
   idpsSectionSchema,
   integrationsResponseSchema,
@@ -586,6 +594,204 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           'x-roles': ['APP_ADMIN'],
         },
       },
+      '/api/v1/setup/status': {
+        get: {
+          operationId: 'getSetupStatus',
+          summary: 'Whether first-run setup mode is active (FR-183 #1) — public',
+          responses: {
+            '200': { description: 'Setup-mode flag', ...json('SetupStatus') },
+          },
+          'x-roles': ['PUBLIC'],
+        },
+      },
+      '/api/v1/setup/session': {
+        post: {
+          operationId: 'enterSetupSession',
+          summary:
+            'Present the one-time setup token (FR-183 #2); rate-limited 5/min; not a login credential',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/SetupTokenEntry' } },
+            },
+          },
+          responses: {
+            '200': { description: 'Setup session established' },
+            '401': problemResponse('Token invalid or expired'),
+            '409': problemResponse('Setup already complete'),
+            '429': problemResponse('Rate limited'),
+          },
+          'x-roles': ['PUBLIC'],
+        },
+      },
+      '/api/v1/setup/state': {
+        get: {
+          operationId: 'getSetupState',
+          summary: 'Wizard state: prerequisites detection, steps, mode (FR-183 #3)',
+          responses: {
+            '200': { description: 'Setup description', ...json('SetupDescription') },
+            '401': problemResponse('Setup session required'),
+            '409': problemResponse('Setup already complete'),
+          },
+          'x-roles': ['PUBLIC'],
+        },
+      },
+      '/api/v1/setup/mode': {
+        put: {
+          operationId: 'setSetupMode',
+          summary: 'Record the guided/automatic mode choice (FR-183 #3)',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/SetupModeChoice' } },
+            },
+          },
+          responses: {
+            '200': { description: 'Setup description', ...json('SetupDescription') },
+            '401': problemResponse('Setup session required'),
+          },
+          'x-roles': ['PUBLIC'],
+        },
+      },
+      '/api/v1/setup/steps/environment-check/run': {
+        post: {
+          operationId: 'runSetupEnvironmentCheck',
+          summary: 'Verify Secrets Manager access, DB/S3 reachability, log groups (FR-183 #3)',
+          responses: {
+            '200': { description: 'Setup description', ...json('SetupDescription') },
+            '401': problemResponse('Setup session required'),
+          },
+          'x-roles': ['PUBLIC'],
+        },
+      },
+      '/api/v1/setup/steps/database': {
+        post: {
+          operationId: 'runSetupDatabaseStep',
+          summary:
+            'Validate DB config; verify schema, consent-initialize via migrations (FR-184 #3)',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/SetupDatabaseStep' } },
+            },
+          },
+          responses: {
+            '200': { description: 'Setup description', ...json('SetupDescription') },
+            '400': problemResponse('Validation failed'),
+            '401': problemResponse('Setup session required'),
+          },
+          'x-roles': ['PUBLIC'],
+        },
+      },
+      '/api/v1/setup/steps/object-storage': {
+        post: {
+          operationId: 'runSetupObjectStorageStep',
+          summary: 'Identify an existing bucket or verify-or-create one with INF-307 controls',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/SetupObjectStorageStep' },
+              },
+            },
+          },
+          responses: {
+            '200': { description: 'Setup description', ...json('SetupDescription') },
+            '400': problemResponse('Validation failed'),
+            '401': problemResponse('Setup session required'),
+          },
+          'x-roles': ['PUBLIC'],
+        },
+      },
+      '/api/v1/setup/steps/logging': {
+        post: {
+          operationId: 'runSetupLoggingStep',
+          summary: 'Configure and provision the logging destination (FR-182, FR-183 #3)',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/PutLogging' } },
+            },
+          },
+          responses: {
+            '200': { description: 'Setup description', ...json('SetupDescription') },
+            '400': problemResponse('Validation failed'),
+            '401': problemResponse('Setup session required'),
+          },
+          'x-roles': ['PUBLIC'],
+        },
+      },
+      '/api/v1/setup/steps/sso/{idp}': {
+        post: {
+          operationId: 'runSetupSsoStep',
+          summary:
+            'Save the OIDC client for a provider; validate via /auth/login/{idp}?validate=1, then bind (FR-183 #2/#3)',
+          parameters: [
+            {
+              name: 'idp',
+              in: 'path',
+              required: true,
+              schema: { type: 'string', enum: ['google', 'microsoft'] },
+            },
+          ],
+          requestBody: {
+            required: true,
+            content: { 'application/json': { schema: {} } },
+          },
+          responses: {
+            '200': { description: 'Setup description', ...json('SetupDescription') },
+            '400': problemResponse('Validation failed'),
+            '401': problemResponse('Setup session required'),
+          },
+          'x-roles': ['PUBLIC'],
+        },
+      },
+      '/api/v1/setup/steps/{step}/skip': {
+        post: {
+          operationId: 'skipSetupStep',
+          summary: 'Skip a deferrable step — workspace, email, ai (FR-183 #4)',
+          parameters: [
+            {
+              name: 'step',
+              in: 'path',
+              required: true,
+              schema: { type: 'string', enum: ['workspace', 'email', 'ai'] },
+            },
+          ],
+          responses: {
+            '200': { description: 'Setup description', ...json('SetupDescription') },
+            '401': problemResponse('Setup session required'),
+            '409': problemResponse('Step is not deferrable'),
+          },
+          'x-roles': ['PUBLIC'],
+        },
+      },
+      '/api/v1/setup/bind': {
+        post: {
+          operationId: 'bindSetupAdmin',
+          summary:
+            'Bind the signed-in account as the future first App Admin (FR-183 #2, FR-161 exception)',
+          responses: {
+            '200': { description: 'Setup description', ...json('SetupDescription') },
+            '401': problemResponse('Setup session required'),
+            '409': problemResponse('No signed-in account to bind'),
+          },
+          'x-roles': ['PUBLIC'],
+        },
+      },
+      '/api/v1/setup/complete': {
+        post: {
+          operationId: 'completeSetup',
+          summary:
+            'Self-verify, grant App Admin exactly once, invalidate the token, exit setup mode (FR-183 #6)',
+          responses: {
+            '200': { description: 'Setup description', ...json('SetupDescription') },
+            '401': problemResponse('Setup session required'),
+            '409': problemResponse('Required steps incomplete or already complete'),
+          },
+          'x-roles': ['PUBLIC'],
+        },
+      },
       '/api/v1/assets/bulk/schedule': {
         post: {
           operationId: 'bulkScheduleAssets',
@@ -1090,6 +1296,12 @@ export function buildOpenApiDocument(): Record<string, unknown> {
         LoggingSection: toOutputSchema(loggingSectionSchema),
         ApplicationSettings: toOutputSchema(applicationSettingsSchema),
         PutApplicationSettings: toSchema(putApplicationSettingsSchema),
+        SetupStatus: toOutputSchema(setupStatusSchema),
+        SetupTokenEntry: toSchema(setupTokenEntrySchema),
+        SetupModeChoice: toSchema(setupModeChoiceSchema),
+        SetupDatabaseStep: toSchema(setupDatabaseStepSchema),
+        SetupObjectStorageStep: toSchema(setupObjectStorageSchema),
+        SetupDescription: toOutputSchema(setupDescriptionSchema),
         UsersResponse: toOutputSchema(usersResponseSchema),
         AdminUser: toOutputSchema(adminUserSchema),
         UserPatch: toSchema(userPatchSchema),

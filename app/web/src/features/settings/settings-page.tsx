@@ -324,6 +324,20 @@ function DatabaseSectionForm({ data }: { data: IntegrationsResponse['database'] 
   );
 }
 
+/** Deferred/unconfigured integration banner (P8-09, FR-183 #4): steps
+ *  skipped in the setup wizard surface here until configured. */
+function DeferredSetupNotice({ what }: { what: string }) {
+  return (
+    <p
+      role="status"
+      className="mb-3 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"
+    >
+      {what} — this step may have been deferred during first-run setup. Configure it below to enable
+      the integration.
+    </p>
+  );
+}
+
 // ---------- Google Workspace (FR-180 #3) ----------
 
 function WorkspaceSectionForm({ data }: { data: IntegrationsResponse['workspace'] }) {
@@ -954,6 +968,9 @@ export function SettingsPage() {
           title="AI Integrations"
           description="API keys for OpenAI, Anthropic, and Google Gemini. Keys are write-only, stored in AWS Secrets Manager, and never returned by the API (FR-180 #1)."
         >
+          {!AI_PROVIDERS.some((p) => data.ai[p.id].configured) && (
+            <DeferredSetupNotice what="No AI provider key is configured" />
+          )}
           {AI_PROVIDERS.map((p) => (
             <AiProviderRow key={p.id} provider={p.id} label={p.label} meta={data.ai[p.id]} />
           ))}
@@ -970,6 +987,9 @@ export function SettingsPage() {
           title="Google Workspace Integration"
           description="Directory sync configuration: service-account key (write-only), delegated admin, domain, and sync schedule (FR-180 #3)."
         >
+          {!data.workspace.serviceAccountKey.configured && (
+            <DeferredSetupNotice what="Google Workspace sync is not configured" />
+          )}
           <WorkspaceSectionForm data={data.workspace} />
         </Section>
         <Section

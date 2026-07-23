@@ -24,6 +24,7 @@ import { WorkspaceModule } from './workspace/workspace.module';
 import { SchedulesModule } from './schedules/schedules.module';
 import { SecretStoreModule } from './settings/secret-store.module';
 import { SettingsModule } from './settings/settings.module';
+import { SetupModule } from './setup/setup.module';
 
 @Module({
   imports: [
@@ -52,6 +53,7 @@ import { SettingsModule } from './settings/settings.module';
     ManufacturersModule,
     SchedulesModule,
     SettingsModule,
+    SetupModule,
   ],
   providers: [
     // Global error contract + request observability (P0-07, NFR-215/225/226).

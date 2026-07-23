@@ -54,8 +54,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     }
     // Global 401 handling (P3-05, D§7.3): an expired/absent session anywhere
     // sends the user to the login page. The error still propagates so
-    // callers can settle their own state.
-    if (response.status === 401 && !window.location.pathname.startsWith('/login')) {
+    // callers can settle their own state. The setup wizard (P8-09) is
+    // pre-auth by design — its 401s (token gate) stay on the page.
+    if (
+      response.status === 401 &&
+      !window.location.pathname.startsWith('/login') &&
+      !window.location.pathname.startsWith('/setup')
+    ) {
       window.location.assign('/login?reason=expired');
     }
     throw new ApiError(problem);
