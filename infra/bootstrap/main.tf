@@ -7,9 +7,11 @@ provider "aws" {
 
   default_tags {
     tags = {
-      Project   = var.project
-      ManagedBy = "terraform"
-      Stack     = "bootstrap"
+      Project     = var.project
+      FinOps      = var.project
+      Environment = "shared"
+      ManagedBy   = "terraform"
+      Stack       = "bootstrap"
     }
   }
 }

@@ -18,7 +18,8 @@ provider "aws" {
   default_tags {
     tags = {
       Project     = "asset-mgr"
-      Environment = "prod"
+      FinOps      = "asset-mgr"
+      Environment = "production"
       ManagedBy   = "terraform"
     }
   }
