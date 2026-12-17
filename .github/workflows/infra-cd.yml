@@ -130,7 +130,7 @@ jobs:
           done
       - name: Service quota headroom (EIP, VPC)
         run: |
-          used_eip=$(aws ec2 describe-addresses --query 'length(Addresses)')
+          used_eip=$(aws ec2 describe-addresses --query 'length(Addresses[?!ServiceManaged])')
           quota_eip=$(aws service-quotas get-service-quota --service-code ec2 --quota-code L-0263D0A3 --query 'Quota.Value' --output text | cut -d. -f1)
           used_vpc=$(aws ec2 describe-vpcs --query 'length(Vpcs)')
           quota_vpc=$(aws service-quotas get-service-quota --service-code vpc --quota-code L-F678F1CE --query 'Quota.Value' --output text | cut -d. -f1)
