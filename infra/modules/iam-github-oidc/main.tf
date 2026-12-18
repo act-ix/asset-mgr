@@ -249,6 +249,8 @@ data "aws_iam_policy_document" "infra_apply" {
       "iam:DeleteInstanceProfile",
       "iam:AddRoleToInstanceProfile",
       "iam:RemoveRoleFromInstanceProfile",
+      "iam:TagInstanceProfile",
+      "iam:UntagInstanceProfile",
       "iam:PassRole",
       "iam:CreateServiceLinkedRole",
       "route53:*",
