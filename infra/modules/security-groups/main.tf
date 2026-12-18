@@ -27,7 +27,7 @@ resource "aws_security_group" "alb" {
   description = "ALB: public HTTPS in, app port out"
   vpc_id      = var.vpc_id
 
-  tags = { Name = "${var.name_prefix}-alb-sg" }
+  tags = merge(var.tags, { Name = "${var.name_prefix}-alb-sg" })
 }
 
 resource "aws_vpc_security_group_ingress_rule" "alb_https" {
@@ -37,6 +37,8 @@ resource "aws_vpc_security_group_ingress_rule" "alb_https" {
   to_port           = 443
   ip_protocol       = "tcp"
   cidr_ipv4         = "0.0.0.0/0"
+
+  tags = var.tags
 }
 
 resource "aws_vpc_security_group_ingress_rule" "alb_http_redirect" {
@@ -47,6 +49,8 @@ resource "aws_vpc_security_group_ingress_rule" "alb_http_redirect" {
   to_port           = 80
   ip_protocol       = "tcp"
   cidr_ipv4         = "0.0.0.0/0"
+
+  tags = var.tags
 }
 
 resource "aws_vpc_security_group_egress_rule" "alb_to_app" {
@@ -56,6 +60,8 @@ resource "aws_vpc_security_group_egress_rule" "alb_to_app" {
   to_port                      = var.app_port
   ip_protocol                  = "tcp"
   referenced_security_group_id = aws_security_group.app.id
+
+  tags = var.tags
 }
 
 # ---- app-sg -------------------------------------------------------------------
@@ -66,7 +72,7 @@ resource "aws_security_group" "app" {
   description = "App tasks: app port from ALB; Postgres + HTTPS egress"
   vpc_id      = var.vpc_id
 
-  tags = { Name = "${var.name_prefix}-app-sg" }
+  tags = merge(var.tags, { Name = "${var.name_prefix}-app-sg" })
 }
 
 resource "aws_vpc_security_group_ingress_rule" "app_from_alb" {
@@ -76,6 +82,8 @@ resource "aws_vpc_security_group_ingress_rule" "app_from_alb" {
   to_port                      = var.app_port
   ip_protocol                  = "tcp"
   referenced_security_group_id = aws_security_group.alb.id
+
+  tags = var.tags
 }
 
 resource "aws_vpc_security_group_egress_rule" "app_to_db" {
@@ -85,6 +93,8 @@ resource "aws_vpc_security_group_egress_rule" "app_to_db" {
   to_port                      = 5432
   ip_protocol                  = "tcp"
   referenced_security_group_id = aws_security_group.db.id
+
+  tags = var.tags
 }
 
 # 443 egress covers VPC endpoints and NAT-routed IdP/Google API/SES/AWS API
@@ -96,6 +106,8 @@ resource "aws_vpc_security_group_egress_rule" "app_https_out" {
   to_port           = 443
   ip_protocol       = "tcp"
   cidr_ipv4         = "0.0.0.0/0"
+
+  tags = var.tags
 }
 
 # ---- db-sg ----------------------------------------------------------------------
@@ -106,7 +118,7 @@ resource "aws_security_group" "db" {
   description = "RDS: Postgres from app-sg only, no egress"
   vpc_id      = var.vpc_id
 
-  tags = { Name = "${var.name_prefix}-db-sg" }
+  tags = merge(var.tags, { Name = "${var.name_prefix}-db-sg" })
 }
 
 resource "aws_vpc_security_group_ingress_rule" "db_from_app" {
@@ -116,6 +128,8 @@ resource "aws_vpc_security_group_ingress_rule" "db_from_app" {
   to_port                      = 5432
   ip_protocol                  = "tcp"
   referenced_security_group_id = aws_security_group.app.id
+
+  tags = var.tags
 }
 
 # D§15.2: db-sg outbound "none" — no egress rules declared.
@@ -130,7 +144,7 @@ resource "aws_security_group" "vpce" {
   description = "Interface endpoints: HTTPS from app-sg"
   vpc_id      = var.vpc_id
 
-  tags = { Name = "${var.name_prefix}-vpce-sg" }
+  tags = merge(var.tags, { Name = "${var.name_prefix}-vpce-sg" })
 }
 
 resource "aws_vpc_security_group_ingress_rule" "vpce_from_app" {
@@ -142,4 +156,6 @@ resource "aws_vpc_security_group_ingress_rule" "vpce_from_app" {
   to_port                      = 443
   ip_protocol                  = "tcp"
   referenced_security_group_id = aws_security_group.app.id
+
+  tags = var.tags
 }

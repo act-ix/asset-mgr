@@ -14,3 +14,9 @@ variable "noncurrent_expiration_days" {
   type        = number
   default     = 30
 }
+
+variable "tags" {
+  description = "Tags merged into every taggable resource in this module, on top of the provider default_tags (e.g. Component)"
+  type        = map(string)
+  default     = {}
+}

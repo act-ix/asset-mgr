@@ -42,6 +42,8 @@ resource "aws_kms_key" "attachments" {
   description         = "${var.name_prefix} attachments bucket encryption"
   enable_key_rotation = true
   policy              = data.aws_iam_policy_document.bucket_key.json
+
+  tags = merge(var.tags, { Name = "${var.name_prefix}-attachments" })
 }
 
 resource "aws_kms_alias" "attachments" {
@@ -54,6 +56,8 @@ resource "aws_s3_bucket" "this" {
   #checkov:skip=CKV2_AWS_62:Event notification lives in the lambda-clamav module (P5-02) — checkov can't see it cross-module
   #checkov:skip=CKV_AWS_18:Server access logging not in INF-307 spec; object-level auditing via app audit log (FR-181)
   bucket = local.bucket_name
+
+  tags = var.tags
 }
 
 resource "aws_s3_bucket_versioning" "this" {

@@ -42,6 +42,8 @@ resource "aws_ecr_repository" "scanner" {
   encryption_configuration {
     encryption_type = "KMS"
   }
+
+  tags = var.tags
 }
 
 resource "aws_ecr_lifecycle_policy" "scanner" {
@@ -106,6 +108,8 @@ data "aws_iam_policy_document" "assume" {
 resource "aws_iam_role" "scanner" {
   name               = local.function_name
   assume_role_policy = data.aws_iam_policy_document.assume.json
+
+  tags = var.tags
 }
 
 data "aws_iam_policy_document" "scanner" {
@@ -155,6 +159,8 @@ resource "aws_cloudwatch_log_group" "scanner" {
   # checkov:skip=CKV_AWS_338:Operational scanner logs, 90 d suffices — the 1-yr requirement is the audit group's (NFR-206, P1-10), which this is not
   name              = "/aws/lambda/${local.function_name}"
   retention_in_days = var.log_retention_days
+
+  tags = var.tags
 }
 
 # ---- Function + S3 trigger --------------------------------------------------------
@@ -175,6 +181,8 @@ resource "aws_lambda_function" "scanner" {
   # D§12: ~2 GB — ClamAV definitions load per scan; 25 MB max object.
   memory_size = 2048
   timeout     = 300
+
+  tags = var.tags
 
   depends_on = [aws_iam_role_policy.scanner, aws_cloudwatch_log_group.scanner]
 

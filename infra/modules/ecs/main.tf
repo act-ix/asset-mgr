@@ -37,6 +37,8 @@ resource "aws_ecr_repository" "app" {
   encryption_configuration {
     encryption_type = "KMS"
   }
+
+  tags = var.tags
 }
 
 resource "aws_ecr_lifecycle_policy" "app" {
@@ -107,6 +109,8 @@ resource "aws_kms_key" "logs" {
   description         = "${var.name_prefix} ${var.log_prefix}/* log-group encryption"
   enable_key_rotation = true
   policy              = data.aws_iam_policy_document.logs_key.json
+
+  tags = merge(var.tags, { Name = "${var.name_prefix}-ecs-logs" })
 }
 
 resource "aws_kms_alias" "logs" {
@@ -125,7 +129,7 @@ resource "aws_cloudwatch_log_group" "app" {
     ignore_changes = [retention_in_days]
   }
 
-  tags = { Name = "${var.name_prefix}-app-logs" }
+  tags = merge(var.tags, { Name = "${var.name_prefix}-app-logs" })
 }
 
 # ---- Cluster ------------------------------------------------------------------------
@@ -137,6 +141,8 @@ resource "aws_ecs_cluster" "this" {
     name  = "containerInsights"
     value = "enabled"
   }
+
+  tags = var.tags
 }
 
 # ---- Execution role (pull image, write logs, resolve injected secrets) --------------
@@ -155,6 +161,8 @@ data "aws_iam_policy_document" "ecs_tasks_assume" {
 resource "aws_iam_role" "execution" {
   name               = "${var.name_prefix}-app-execution"
   assume_role_policy = data.aws_iam_policy_document.ecs_tasks_assume.json
+
+  tags = var.tags
 }
 
 data "aws_iam_policy_document" "execution" {
@@ -204,6 +212,8 @@ resource "aws_iam_role_policy" "execution" {
 resource "aws_iam_role" "task" {
   name               = "${var.name_prefix}-app-task"
   assume_role_policy = data.aws_iam_policy_document.ecs_tasks_assume.json
+
+  tags = var.tags
 }
 
 # Runtime task-role policy (D§16): rendered from runtime-policy.json.tftpl —
@@ -337,6 +347,8 @@ resource "aws_ecs_task_definition" "app" {
       }
     }
   ])
+
+  tags = var.tags
 }
 
 # ---- Service -----------------------------------------------------------------------------
@@ -377,4 +389,6 @@ resource "aws_ecs_service" "app" {
   }
 
   wait_for_steady_state = true
+
+  tags = var.tags
 }

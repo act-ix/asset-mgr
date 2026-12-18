@@ -20,3 +20,8 @@ output "gha_app_push_role_arn" {
 output "gha_infra_apply_role_arn" {
   value = module.github_oidc.infra_apply_role_arn
 }
+
+output "deployed_commit" {
+  description = "Git commit of the last apply"
+  value       = var.deployed_commit
+}

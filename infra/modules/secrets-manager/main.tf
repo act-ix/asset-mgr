@@ -46,6 +46,8 @@ resource "aws_kms_key" "secrets" {
   description         = "${var.name_prefix} Secrets Manager encryption"
   enable_key_rotation = true
   policy              = data.aws_iam_policy_document.secrets_key.json
+
+  tags = merge(var.tags, { Name = "${replace(var.name_prefix, "/", "-")}-secrets" })
 }
 
 resource "aws_kms_alias" "secrets" {
@@ -77,4 +79,6 @@ resource "aws_secretsmanager_secret" "shell" {
   description             = "${each.value}. Created empty by Terraform; value set at runtime."
   kms_key_id              = aws_kms_key.secrets.arn
   recovery_window_in_days = var.recovery_window_days
+
+  tags = var.tags
 }

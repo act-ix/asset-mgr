@@ -24,7 +24,7 @@ resource "aws_acm_certificate" "this" {
     create_before_destroy = true
   }
 
-  tags = { Name = "${var.name_prefix}-cert" }
+  tags = merge(var.tags, { Name = "${var.name_prefix}-cert" })
 }
 
 resource "aws_route53_record" "validation" {
@@ -71,7 +71,7 @@ resource "aws_lb" "this" {
     }
   }
 
-  tags = { Name = "${var.name_prefix}-alb" }
+  tags = merge(var.tags, { Name = "${var.name_prefix}-alb" })
 }
 
 resource "aws_lb_target_group" "app" {
@@ -92,7 +92,7 @@ resource "aws_lb_target_group" "app" {
     unhealthy_threshold = 3
   }
 
-  tags = { Name = "${var.name_prefix}-app-tg" }
+  tags = merge(var.tags, { Name = "${var.name_prefix}-app-tg" })
 }
 
 resource "aws_lb_listener" "https" {
@@ -106,6 +106,8 @@ resource "aws_lb_listener" "https" {
     type             = "forward"
     target_group_arn = aws_lb_target_group.app.arn
   }
+
+  tags = var.tags
 }
 
 resource "aws_lb_listener" "http_redirect" {
@@ -122,6 +124,8 @@ resource "aws_lb_listener" "http_redirect" {
       status_code = "HTTP_301"
     }
   }
+
+  tags = var.tags
 }
 
 # ---- DNS -------------------------------------------------------------------------

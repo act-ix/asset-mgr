@@ -27,6 +27,8 @@ resource "aws_sesv2_email_identity" "domain" {
   dkim_signing_attributes {
     next_signing_key_length = "RSA_2048_BIT"
   }
+
+  tags = merge(var.tags, { Name = var.domain })
 }
 
 # Easy DKIM: three CNAMEs prove domain ownership and sign outgoing mail.

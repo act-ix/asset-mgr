@@ -9,11 +9,21 @@ provider "aws" {
     tags = {
       Project     = var.project
       FinOps      = var.project
-      Environment = "shared"
-      ManagedBy   = "terraform"
+      Environment = "Development+Production"
+      Component   = "ci"
+      Owner       = "brian@metacogni.com"
+      ManagedBy   = "Terraform"
+      Repository  = "github.com/act-ix/asset-mgr"
+      DeployedBy  = "manual:terraform apply in infra/bootstrap"
       Stack       = "bootstrap"
     }
   }
+
+  ignore_tags {
+    keys = ["CreatedBy", "CreatedAt"]
+  }
+
+  tag_policy_compliance = "error"
 }
 
 data "aws_caller_identity" "current" {}
@@ -46,6 +56,8 @@ resource "aws_kms_key" "tfstate" {
   description         = "SSE-KMS key for the Terraform state bucket"
   enable_key_rotation = true
   policy              = data.aws_iam_policy_document.tfstate_key.json
+
+  tags = { Name = "${var.project}-tfstate" }
 }
 
 resource "aws_kms_alias" "tfstate" {
@@ -58,6 +70,8 @@ resource "aws_s3_bucket" "tfstate" {
   #checkov:skip=CKV2_AWS_62:No consumer for state-bucket event notifications
   #checkov:skip=CKV_AWS_18:Access logging would require a second (itself unlogged) bucket; state access is auditable via CloudTrail if needed
   bucket = local.bucket_name
+
+  tags = { Name = local.bucket_name }
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "tfstate" {
@@ -145,6 +159,7 @@ resource "aws_s3_bucket_policy" "tfstate" {
 # shared by all envs), so it lives here rather than in envs/* (P1-09).
 module "github_oidc" {
   source = "../modules/iam-github-oidc"
+  tags   = { Component = "ci" }
 
   github_repo = "act-ix/asset-mgr"
 
@@ -163,6 +178,7 @@ module "github_oidc" {
 # records land in the in-account hosted zone; verification is automatic.
 module "ses" {
   source = "../modules/ses"
+  tags   = { Component = "email" }
 
   domain         = "avroassets.com"
   hosted_zone_id = "Z0694811WPAM4YV8TQ17"
@@ -172,6 +188,7 @@ resource "aws_dynamodb_table" "tf_lock" {
   #checkov:skip=CKV_AWS_119:Lock table stores only opaque lock IDs — no sensitive data; AWS-owned SSE is sufficient
   name         = "${var.project}-tf-lock"
   billing_mode = "PAY_PER_REQUEST"
+  tags         = { Name = "${var.project}-tf-lock" }
   hash_key     = "LockID"
 
   attribute {

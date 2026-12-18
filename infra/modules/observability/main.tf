@@ -29,7 +29,7 @@ resource "aws_cloudwatch_log_group" "audit" {
   retention_in_days = 365
   kms_key_id        = var.logs_kms_key_arn
 
-  tags = { Name = "${var.name_prefix}-audit-logs" }
+  tags = merge(var.tags, { Name = "${var.name_prefix}-audit-logs" })
 }
 
 # ---- Setup-token secret (FR-183, D§16) --------------------------------------------
@@ -49,6 +49,8 @@ resource "aws_secretsmanager_secret" "setup_token" {
   description             = "One-time setup-wizard token (FR-183). Deleted by the app when setup completes."
   kms_key_id              = var.secrets_kms_key_arn
   recovery_window_in_days = 0
+
+  tags = var.tags
 }
 
 resource "aws_secretsmanager_secret_version" "setup_token" {
@@ -61,6 +63,8 @@ resource "aws_secretsmanager_secret_version" "setup_token" {
 resource "aws_sns_topic" "alarms" {
   name              = "${var.name_prefix}-alarms"
   kms_master_key_id = "alias/aws/sns"
+
+  tags = var.tags
 }
 
 resource "aws_sns_topic_subscription" "email" {
@@ -155,6 +159,8 @@ resource "aws_cloudwatch_metric_alarm" "alb_5xx_rate" {
       }
     }
   }
+
+  tags = var.tags
 }
 
 resource "aws_cloudwatch_metric_alarm" "unhealthy_targets" {
@@ -175,6 +181,8 @@ resource "aws_cloudwatch_metric_alarm" "unhealthy_targets" {
     LoadBalancer = var.alb_arn_suffix
     TargetGroup  = var.target_group_arn_suffix
   }
+
+  tags = var.tags
 }
 
 resource "aws_cloudwatch_metric_alarm" "ecs_running_count" {
@@ -195,6 +203,8 @@ resource "aws_cloudwatch_metric_alarm" "ecs_running_count" {
     ClusterName = var.ecs_cluster_name
     ServiceName = var.ecs_service_name
   }
+
+  tags = var.tags
 }
 
 resource "aws_cloudwatch_metric_alarm" "rds_cpu" {
@@ -214,6 +224,8 @@ resource "aws_cloudwatch_metric_alarm" "rds_cpu" {
   dimensions = {
     DBInstanceIdentifier = var.rds_identifier
   }
+
+  tags = var.tags
 }
 
 resource "aws_cloudwatch_metric_alarm" "rds_storage" {
@@ -233,6 +245,8 @@ resource "aws_cloudwatch_metric_alarm" "rds_storage" {
   dimensions = {
     DBInstanceIdentifier = var.rds_identifier
   }
+
+  tags = var.tags
 }
 
 resource "aws_cloudwatch_metric_alarm" "app_error_rate" {
@@ -248,6 +262,8 @@ resource "aws_cloudwatch_metric_alarm" "app_error_rate" {
   treat_missing_data  = "notBreaching"
   alarm_actions       = local.alarm_actions
   ok_actions          = local.alarm_actions
+
+  tags = var.tags
 }
 
 resource "aws_cloudwatch_metric_alarm" "job_failures" {
@@ -269,6 +285,8 @@ resource "aws_cloudwatch_metric_alarm" "job_failures" {
   treat_missing_data  = "notBreaching"
   alarm_actions       = local.alarm_actions
   ok_actions          = local.alarm_actions
+
+  tags = var.tags
 }
 
 # ---- Dashboard (D§18) -----------------------------------------------------------------

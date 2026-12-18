@@ -156,6 +156,7 @@ jobs:
           terraform -chdir="$TF_DIR" init -input=false >/dev/null
           terraform -chdir="$TF_DIR" plan -input=false \
             -var app_image_tag='${{ needs.preflight.outputs.image-tag }}' \
+            -var deployed_commit='${{ github.sha }}' \
             -out=tfplan
       - name: Plan summary
         run: terraform -chdir="$TF_DIR" show -no-color tfplan | tail -30

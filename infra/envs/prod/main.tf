@@ -19,10 +19,19 @@ provider "aws" {
     tags = {
       Project     = "asset-mgr"
       FinOps      = "asset-mgr"
-      Environment = "production"
-      ManagedBy   = "terraform"
+      Environment = "Production"
+      Owner       = "brian@metacogni.com"
+      ManagedBy   = "Terraform"
+      Repository  = "github.com/act-ix/asset-mgr"
+      DeployedBy  = "github-actions/act-ix/asset-mgr"
     }
   }
+
+  ignore_tags {
+    keys = ["CreatedBy", "CreatedAt"]
+  }
+
+  tag_policy_compliance = "error"
 }
 
 variable "region" {
@@ -37,8 +46,15 @@ variable "setup_role_arn" {
   default     = null
 }
 
+variable "deployed_commit" {
+  description = "Git commit being deployed"
+  type        = string
+  default     = "unknown"
+}
+
 module "network" {
   source = "../../modules/network"
+  tags   = { Component = "network" }
 
   name_prefix = "asset-mgr-prod"
   azs         = ["${var.region}a", "${var.region}b"]
@@ -55,6 +71,7 @@ module "network" {
 
 module "security_groups" {
   source = "../../modules/security-groups"
+  tags   = { Component = "network" }
 
   name_prefix = "asset-mgr-prod"
   vpc_id      = module.network.vpc_id
@@ -65,6 +82,7 @@ module "security_groups" {
 
 module "secrets" {
   source = "../../modules/secrets-manager"
+  tags   = { Component = "security" }
 
   name_prefix          = "asset-mgr/prod"
   recovery_window_days = 7
@@ -72,6 +90,7 @@ module "secrets" {
 
 module "rds" {
   source = "../../modules/rds"
+  tags   = { Component = "database" }
 
   name_prefix               = "asset-mgr-prod"
   db_subnet_ids             = module.network.db_subnet_ids
@@ -84,6 +103,7 @@ module "rds" {
 
 module "alb" {
   source = "../../modules/alb"
+  tags   = { Component = "network" }
 
   name_prefix = "asset-mgr-prod"
 
@@ -98,12 +118,14 @@ module "alb" {
 
 module "attachments" {
   source = "../../modules/attachments-bucket"
+  tags   = { Component = "storage" }
 
   name_prefix = "asset-mgr-prod"
 }
 
 module "clamav" {
   source = "../../modules/lambda-clamav"
+  tags   = { Component = "security" }
 
   name_prefix = "asset-mgr-prod"
   bucket_id   = module.attachments.bucket_name
@@ -116,6 +138,7 @@ module "clamav" {
 
 module "ecs" {
   source = "../../modules/ecs"
+  tags   = { Component = "api" }
 
   name_prefix      = "asset-mgr-prod"
   app_subnet_ids   = module.network.app_subnet_ids
@@ -144,6 +167,7 @@ module "ecs" {
 
 module "observability" {
   source = "../../modules/observability"
+  tags   = { Component = "monitoring" }
 
   name_prefix = "asset-mgr-prod"
   alarm_email = "" # stakeholder address at P10-02
@@ -162,4 +186,9 @@ module "observability" {
 
 output "app_url" {
   value = module.alb.app_url
+}
+
+output "deployed_commit" {
+  description = "Git commit of the last apply"
+  value       = var.deployed_commit
 }

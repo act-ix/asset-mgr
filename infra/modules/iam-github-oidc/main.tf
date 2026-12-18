@@ -42,6 +42,13 @@ resource "aws_iam_openid_connect_provider" "github" {
   # AWS validates GitHub's cert chain against trusted CAs since 2023; the
   # thumbprint is retained as a harmless fallback pin.
   thumbprint_list = ["6938fd4d98bab03faadb97b34396831e3780aea1"]
+
+  # One provider per account, trusted by every repo's deploy roles, so its cost is account-wide.
+  tags = merge(var.tags, {
+    FinOps      = "AccountWide"
+    Environment = "Development+Test+Staging+Production"
+    Name        = "token.actions.githubusercontent.com"
+  })
 }
 
 data "aws_iam_policy_document" "assume_from_branch" {
@@ -111,6 +118,8 @@ data "aws_iam_policy_document" "boundary" {
 resource "aws_iam_policy" "boundary" {
   name   = "${var.name_prefix}-gha-boundary"
   policy = data.aws_iam_policy_document.boundary.json
+
+  tags = merge(var.tags, { Name = "${var.name_prefix}-gha-boundary" })
 }
 
 # ---- gha-app-push -----------------------------------------------------------------
@@ -194,6 +203,8 @@ resource "aws_iam_role" "app_push" {
   assume_role_policy   = data.aws_iam_policy_document.assume_from_branch.json
   permissions_boundary = aws_iam_policy.boundary.arn
   max_session_duration = 3600
+
+  tags = merge(var.tags, { Name = "gha-app-push" })
 }
 
 resource "aws_iam_role_policy" "app_push" {
@@ -263,6 +274,7 @@ data "aws_iam_policy_document" "infra_apply" {
       "ses:*",
       "sts:GetCallerIdentity",
       "servicequotas:GetServiceQuota", # preflight headroom check (D§17.2)
+      "tag:ListRequiredTags",          # provider tag_policy_compliance check at plan
     ]
     resources = ["*"]
   }
@@ -273,6 +285,8 @@ resource "aws_iam_role" "infra_apply" {
   assume_role_policy   = data.aws_iam_policy_document.assume_from_branch.json
   permissions_boundary = aws_iam_policy.boundary.arn
   max_session_duration = 3600
+
+  tags = merge(var.tags, { Name = "gha-infra-apply" })
 }
 
 resource "aws_iam_role_policy" "infra_apply" {

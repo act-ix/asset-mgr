@@ -12,10 +12,19 @@ provider "aws" {
     tags = {
       Project     = "asset-mgr"
       FinOps      = "asset-mgr"
-      Environment = "development"
-      ManagedBy   = "terraform"
+      Environment = "Development"
+      Owner       = "brian@metacogni.com"
+      ManagedBy   = "Terraform"
+      Repository  = "github.com/act-ix/asset-mgr"
+      DeployedBy  = "github-actions/act-ix/asset-mgr"
     }
   }
+
+  ignore_tags {
+    keys = ["CreatedBy", "CreatedAt"]
+  }
+
+  tag_policy_compliance = "error"
 }
 
 variable "region" {
@@ -42,8 +51,15 @@ variable "scanner_image_tag" {
   default     = "defs-20260722-53f6df4-2"
 }
 
+variable "deployed_commit" {
+  description = "Git commit being deployed"
+  type        = string
+  default     = "unknown"
+}
+
 module "network" {
   source = "../../modules/network"
+  tags   = { Component = "network" }
 
   name_prefix = "asset-mgr-dev"
   azs         = ["${var.region}a", "${var.region}b"]
@@ -54,6 +70,7 @@ module "network" {
 
 module "security_groups" {
   source = "../../modules/security-groups"
+  tags   = { Component = "network" }
 
   name_prefix = "asset-mgr-dev"
   vpc_id      = module.network.vpc_id
@@ -64,6 +81,7 @@ module "security_groups" {
 
 module "secrets" {
   source = "../../modules/secrets-manager"
+  tags   = { Component = "security" }
 
   name_prefix = "asset-mgr/dev"
 
@@ -73,6 +91,7 @@ module "secrets" {
 
 module "rds" {
   source = "../../modules/rds"
+  tags   = { Component = "database" }
 
   name_prefix               = "asset-mgr-dev"
   db_subnet_ids             = module.network.db_subnet_ids
@@ -82,6 +101,7 @@ module "rds" {
 
 module "alb" {
   source = "../../modules/alb"
+  tags   = { Component = "network" }
 
   name_prefix = "asset-mgr-dev"
 
@@ -97,12 +117,14 @@ module "alb" {
 
 module "attachments" {
   source = "../../modules/attachments-bucket"
+  tags   = { Component = "storage" }
 
   name_prefix = "asset-mgr-dev"
 }
 
 module "clamav" {
   source = "../../modules/lambda-clamav"
+  tags   = { Component = "security" }
 
   name_prefix = "asset-mgr-dev"
   bucket_id   = module.attachments.bucket_name
@@ -113,6 +135,7 @@ module "clamav" {
 
 module "ecs" {
   source = "../../modules/ecs"
+  tags   = { Component = "api" }
 
   name_prefix      = "asset-mgr-dev"
   app_subnet_ids   = module.network.app_subnet_ids
@@ -144,6 +167,7 @@ module "ecs" {
 
 module "observability" {
   source = "../../modules/observability"
+  tags   = { Component = "monitoring" }
 
   name_prefix = "asset-mgr-dev"
 
@@ -183,4 +207,9 @@ output "db_endpoint" {
 output "nat_public_ip" {
   description = "Static egress IP for IdP allowlists"
   value       = module.network.nat_public_ip
+}
+
+output "deployed_commit" {
+  description = "Git commit of the last apply"
+  value       = var.deployed_commit
 }

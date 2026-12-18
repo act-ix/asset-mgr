@@ -39,6 +39,8 @@ resource "aws_kms_key" "rds" {
   description         = "${var.name_prefix} RDS storage + Performance Insights encryption"
   enable_key_rotation = true
   policy              = data.aws_iam_policy_document.storage_key.json
+
+  tags = merge(var.tags, { Name = "${var.name_prefix}-rds" })
 }
 
 resource "aws_kms_alias" "rds" {
@@ -60,6 +62,8 @@ data "aws_iam_policy_document" "monitoring_assume" {
 resource "aws_iam_role" "monitoring" {
   name               = "${var.name_prefix}-rds-monitoring"
   assume_role_policy = data.aws_iam_policy_document.monitoring_assume.json
+
+  tags = var.tags
 }
 
 resource "aws_iam_role_policy_attachment" "monitoring" {
@@ -71,7 +75,7 @@ resource "aws_db_subnet_group" "this" {
   name       = "${var.name_prefix}-db"
   subnet_ids = var.db_subnet_ids
 
-  tags = { Name = "${var.name_prefix}-db-subnets" }
+  tags = merge(var.tags, { Name = "${var.name_prefix}-db-subnets" })
 }
 
 # TLS is mandatory (NFR-203): plaintext connections are refused server-side.
@@ -88,6 +92,8 @@ resource "aws_db_parameter_group" "this" {
     # apply_method removes the perpetual in-place diff.
     apply_method = "pending-reboot"
   }
+
+  tags = var.tags
 }
 
 resource "aws_db_instance" "this" {
@@ -137,5 +143,5 @@ resource "aws_db_instance" "this" {
 
   enabled_cloudwatch_logs_exports = ["postgresql", "upgrade"]
 
-  tags = { Name = "${var.name_prefix}-postgres" }
+  tags = merge(var.tags, { Name = "${var.name_prefix}-postgres" })
 }

@@ -9,3 +9,9 @@ variable "project" {
   type        = string
   default     = "asset-mgr"
 }
+
+variable "deployed_commit" {
+  description = "Git commit being deployed"
+  type        = string
+  default     = "unknown"
+}
